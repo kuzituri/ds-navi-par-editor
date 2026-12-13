@@ -818,8 +818,8 @@
   }
 
   const GLITCH_CHARS_LIGHT = 'っゃゅょッャュョー・！。、';
-  const GLITCH_CHARS_MID   = '◆※！・ー～、。っゃゅょッャュョ０１２３４５６７８９';
-  const GLITCH_CHARS_HEAVY = '◆※！・ー～、。０１２３４５６７８９＋－×÷％アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン';
+  const GLITCH_CHARS_MID   = '◆※！・ー～、。っゃゅょッャュョ０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ';
+  const GLITCH_CHARS_HEAVY = '◆※！・ー～、。０１２３４５６７８９＋－×÷％ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン';
   const GLITCH_KANJI       = '梅干豚肉包丁鍋炎爆裂異常警告調理不能宇宙次元食塩胡砂糖油焼切混盛皿水火強弱中大小上下左右前後男女親子魚野菜米飯汁酒酢味噌醤油';
 
   // TTS辞書に確実に存在する全角カタカナのみ（「ヲ」「ァ」「ィ」「ゥ」「ェ」「ォ」等の未収録・単独不可カナを除外）
@@ -847,6 +847,8 @@
     if (code >= 0x3042 && code <= 0x3093 && !'ぁぃぅぇぉ'.includes(ch)) return true;
     // 通常カタカナ (ア〜ン: 0x30A2..0x30F3、小書きァィゥェォを除外)
     if (code >= 0x30A2 && code <= 0x30F3 && !'ァィゥェォ'.includes(ch)) return true;
+    // 全角アルファベット (Ａ〜Ｚ: 0xFF21..0xFF3A, ａ〜ｚ: 0xFF41..0xFF5A)
+    if ((code >= 0xFF21 && code <= 0xFF3A) || (code >= 0xFF41 && code <= 0xFF5A)) return true;
     return false;
   }
 
@@ -1914,7 +1916,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.9';
+  const APP_VERSION = 'v0.6.10';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
