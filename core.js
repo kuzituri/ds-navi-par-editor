@@ -711,13 +711,14 @@
   const GLITCH_CHARS_LIGHT = 'ぁぃぅぇぉっゃゅょァィゥェォッャュョー・！？。、';
   const GLITCH_CHARS_MID   = '■□▲△▼▽◆◇★☆※→←↑↓＝！？・ーぁっゃゅょァッャュョ♪';
   const GLITCH_CHARS_HEAVY = '■□▲△▼▽◆◇★☆※→←↑↓＝＋－×÷！？＠＃＄％＆♪０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺァィゥェォッャュョー';
-  const GLITCH_KANJI       = '梅干豚肉包丁鍋炎爆裂異常警告調理不能宇宙次元食塩胡椒砂糖油焼切混盛皿水火強弱中大小上下左右前後男女親子魚野菜米飯汁酒酢味噌醤油';
+  const GLITCH_KANJI       = '梅干豚肉包丁鍋炎爆裂異常警告調理不能宇宙次元食塩胡砂糖油焼切混盛皿水火強弱中大小上下左右前後男女親子魚野菜米飯汁酒酢味噌醤油';
 
   const VOICE_KATA_POOL   = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポァィゥェォッャュョー';
   const VOICE_ACCENT_POOL = ['’２', '’０', '＿', '／', '％'];
+  // <\Spk_emale> はROM内のマクロ定義に改行抜け(#X85#I500)がありフリーズするため除外
   const VOICE_SPEAKERS = [
     '<\\Spk_male>', '<\\Spk_female>', '<\\Spk_admale>', '<\\Spk_adfemale>',
-    '<\\Spk_emale>', '<\\Spk_efemale>', '<\\Spk_chmale>', '<\\Spk_chfemale>',
+    '<\\Spk_efemale>', '<\\Spk_chmale>', '<\\Spk_chfemale>',
     '<\\Spk_sisters>', '<\\Spk_meimu>', '<\\Spk_space>', '<\\Spk_giant>'
   ];
   const VOICE_SPEEDS = ['<\\Hsp=0>', '<\\Hsp=1>', '<\\Hsp=2>', '<\\Hsp=3>'];
@@ -843,7 +844,9 @@
         if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && (tok === 'ー' || tok === 'ッ' || tok === '。' || tok === '．' || tok === '、')) {
           continue;
         }
-        cleaned.push(tok);
+        const smallMap = { 'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ' };
+        const safeTok = ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && smallMap[tok]) ? smallMap[tok] : tok;
+        cleaned.push(safeTok);
         lastKind = 'kana';
         kanaCount++;
       }
@@ -1645,7 +1648,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.0';
+  const APP_VERSION = 'v0.6.1';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
