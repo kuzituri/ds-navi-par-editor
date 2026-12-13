@@ -496,3 +496,53 @@ button.danger {
 button.danger:hover {
   background: #b91c1c;
 }
+/* 音声プリセット & 全体ボイス特徴 */
+.preset-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-btn.active {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: var(--blue);
+  color: #fff;
+  font-weight: 700;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.inline-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: 24px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.inline-num-row input[type="number"] {
+  width: 72px;
+  padding: 4px 8px;
+  background: #0b1220;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: Consolas, monospace;
+}
+
+.tag-preview-box {
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-family: Consolas, monospace;
+  font-size: 0.88rem;
+  color: #93c5fd;
+  word-break: break-all;
+}

@@ -1045,8 +1045,11 @@
       if (opts.targetVoice) {
         const e = entries[pair.voiceIdx];
         if (e && e.maxLen > 0) {
-          edits.set(e.idx, corruptVoiceText(e.origText, e.maxLen, {
-            level, rng, allowVoiceTags: opts.allowVoiceTags, crossPool: voicePool
+          const voiceFn = (opts.voicePreset && opts.voicePreset !== 'standard')
+            ? corruptVoiceWithPreset
+            : corruptVoiceText;
+          edits.set(e.idx, voiceFn(e.origText, e.maxLen, {
+            level, rng, allowVoiceTags: opts.allowVoiceTags, crossPool: voicePool, presetId: opts.voicePreset
           }));
         }
       }
@@ -1068,6 +1071,257 @@
     return edits;
   }
 
+  // --- 音声崩壊プリセット & 全体ボイス特徴一括適用 ---
+  const VOICE_CHAOS_PRESETS = [
+    {
+      id: 'alien',
+      name: '全員宇宙人',
+      desc: '<\\Spk_space>＋エコーをベースに、音節を宇宙語っぽく崩す',
+    },
+    {
+      id: 'robot',
+      name: '全員ロボ声',
+      desc: '<\\Spk_male><\\Ring=100><\\RPrm=50>をベースに、機械的な吃りと区切りを混ぜる',
+    },
+    {
+      id: 'hyper',
+      name: '超早口カオス',
+      desc: '<\\Hsp=3>をベースに、早口・音節連打・促音暴走でまくし立てる',
+    },
+    {
+      id: 'giant_horror',
+      name: 'スロー巨人ホラー',
+      desc: '<\\Spk_giant><\\Hsp=0><\\Echo>をベースに、引き伸ばしと不気味な抑揚崩れを加える',
+    },
+    {
+      id: 'roulette',
+      name: '話者ルーレット',
+      desc: '文中で男性・女性・子供・姉妹・宇宙人・巨人などの話者が次々に切り替わる',
+    },
+    {
+      id: 'stutter',
+      name: 'レコード飛び（吃り）',
+      desc: '壊れたレコードのように同じフレーズが連続リピートし、時折リング変調が入る',
+    },
+    {
+      id: 'pitch_hell',
+      name: 'イントネーション地獄',
+      desc: 'セリフの文字はほぼ残したまま、アクセント記号（’２/’０/＿/／/％）だけを過剰注入',
+    },
+  ];
+
+  function buildVoicePrefixFromStyle(styleOpts) {
+    let prefix = '';
+    if (styleOpts.speaker) prefix += styleOpts.speaker;
+    if (styleOpts.speed) prefix += styleOpts.speed;
+    if (styleOpts.ring) {
+      const rVal = typeof styleOpts.ringVal === 'number' ? styleOpts.ringVal : 100;
+      const pVal = typeof styleOpts.rprmVal === 'number' ? styleOpts.rprmVal : 50;
+      prefix += `<\\Ring=${rVal}><\\RPrm=${pVal}>`;
+    }
+    if (styleOpts.echo) prefix += '<\\Echo>';
+    if (styleOpts.fir) prefix += '<\\Fir>';
+    if (styleOpts.perky) prefix += '<\\perky>';
+    if (styleOpts.customTag) prefix += styleOpts.customTag;
+    return prefix;
+  }
+
+  function stripLeadingVoiceTags(text) {
+    return (text || '').replace(/^(?:<\\[^>]+>)+/, '');
+  }
+
+  function applyVoiceStyleToText(text, maxLen, styleOpts) {
+    const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
+    const prefix = buildVoicePrefixFromStyle(styleOpts || {});
+    const body = styleOpts && styleOpts.replaceLeadingTags !== false
+      ? stripLeadingVoiceTags(text)
+      : (text || '');
+    const combined = prefix + body;
+    return trimEditorTextToMaxBytes(combined, cap);
+  }
+
+  function applyVoiceStyleToRecipe(parsed, currentEdits, styleOpts) {
+    if (!parsed || !parsed.entries || !parsed.pagePairs) return new Map();
+    const out = new Map();
+    const onlyPageIdx = typeof styleOpts.onlyPageIdx === 'number' && styleOpts.onlyPageIdx >= 0
+      ? styleOpts.onlyPageIdx
+      : -1;
+    const useOriginal = !!styleOpts.useOriginal;
+
+    parsed.pagePairs.forEach((pair, pIdx) => {
+      if (onlyPageIdx >= 0 && onlyPageIdx !== pIdx) return;
+      const e = parsed.entries[pair.voiceIdx];
+      if (!e || e.maxLen <= 0) return;
+      const baseText = (!useOriginal && currentEdits && currentEdits.has(e.idx))
+        ? currentEdits.get(e.idx)
+        : e.origText;
+      out.set(e.idx, applyVoiceStyleToText(baseText, e.maxLen, styleOpts));
+    });
+    return out;
+  }
+
+  function corruptVoiceWithPreset(origText, maxLen, opts) {
+    const presetId = (opts && opts.presetId) || 'standard';
+    if (presetId === 'standard' || !presetId) {
+      return corruptVoiceText(origText, maxLen, opts || {});
+    }
+
+    const level = Math.max(1, Math.min(5, (opts && opts.level) || 3));
+    const rng = (opts && opts.rng) || createRng(Date.now());
+    const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
+    const bodyRaw = stripLeadingVoiceTags(origText || '');
+    const tokens = bodyRaw.match(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>|’[０-９]|[\s\S]/g) || [];
+    if (tokens.length === 0) return origText;
+
+    const rate = { 1: 0.16, 2: 0.32, 3: 0.52, 4: 0.72, 5: 0.90 }[level];
+    const out = [];
+
+    if (presetId === 'alien') {
+      out.push('<\\Spk_space>');
+      if (level >= 3) out.push('<\\Echo>');
+      if (level >= 4) out.push(pick(rng, ['<\\Hsp=3>', '<\\Hsp=0>']));
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        if (rng() < rate) {
+          const r = rng();
+          if (r < 0.45) out.push(VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)]);
+          else if (r < 0.75) out.push(tok, pick(rng, ['’２', '’０', 'ー', 'ッ']));
+          else out.push(pick(rng, ['ピ', 'ポ', 'パ', 'ゥ', 'ヴ', 'ゾ', 'ギ']), 'ー');
+        } else {
+          out.push(tok);
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'robot') {
+      const rprm = level >= 4 ? pick(rng, [20, 80, 95]) : 50;
+      out.push(`<\\Spk_male><\\Ring=100><\\RPrm=${rprm}>`);
+      if (level >= 3) out.push('<\\Hsp=1>');
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        if (rng() < rate) {
+          const r = rng();
+          if (r < 0.40) out.push(tok, '＿', tok);
+          else if (r < 0.70) out.push(tok, '／');
+          else out.push(tok, 'ッ', tok);
+        } else {
+          out.push(tok);
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'hyper') {
+      out.push('<\\Hsp=3>');
+      if (level >= 3) out.push('<\\perky>');
+      if (level >= 4) out.push(pick(rng, ['<\\Spk_chfemale>', '<\\Spk_meimu>', '<\\Spk_sisters>']));
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        if (tok === '＿' || tok === '／') {
+          if (level >= 3) continue; // 間を詰めて超早口に
+        }
+        if (rng() < rate) {
+          const r = rng();
+          if (r < 0.45) out.push(tok, tok);
+          else if (r < 0.75) out.push(tok, 'ッ');
+          else out.push(VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)], tok);
+        } else {
+          out.push(tok);
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'giant_horror') {
+      out.push('<\\Spk_giant><\\Hsp=0>');
+      if (level >= 2) out.push('<\\Echo>');
+      if (level >= 4) out.push('<\\Ring=60><\\RPrm=20>');
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        if (rng() < rate) {
+          const r = rng();
+          if (r < 0.45) out.push(tok, 'ー', 'ー');
+          else if (r < 0.75) out.push(tok, '’０', '＿');
+          else out.push(tok, '％');
+        } else {
+          out.push(tok);
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'roulette') {
+      const interval = Math.max(2, 8 - level); // Lv.1:7文字ごと .. Lv.5:3文字ごと
+      let budget = level + 2; // タグ上限で本文が消えすぎないように調整
+      out.push(pick(rng, VOICE_SPEAKERS));
+      let count = 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        out.push(tok);
+        count++;
+        if (budget > 0 && count >= interval) {
+          out.push(pick(rng, VOICE_SPEAKERS));
+          if (level >= 4 && rng() < 0.4) out.push(pick(rng, VOICE_SPEEDS));
+          budget--;
+          count = 0;
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'stutter') {
+      if (level >= 3) out.push('<\\Hsp=2>');
+      let fxBudget = level >= 3 ? 2 : 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        if (rng() < rate * 0.65) {
+          const chunk = tokens.slice(i, Math.min(tokens.length, i + 2))
+            .filter((x) => !x.startsWith('[') && !x.startsWith('<\\'))
+            .join('');
+          const repeats = level >= 4 ? 4 : level >= 2 ? 3 : 2;
+          if (fxBudget > 0 && rng() < 0.35) {
+            out.push('<\\Ring=100><\\RPrm=50>');
+            fxBudget--;
+          }
+          for (let r = 0; r < repeats; r++) out.push(chunk);
+        } else {
+          out.push(tok);
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    if (presetId === 'pitch_hell') {
+      const accents = ['’２', '’０', '＿', '／', '％'];
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('<\\')) continue;
+        out.push(tok);
+        if (rng() < rate) {
+          out.push(pick(rng, accents));
+          if (level >= 4 && rng() < 0.5) out.push(pick(rng, accents));
+        }
+      }
+      return trimEditorTextToMaxBytes(out.join(''), cap);
+    }
+
+    return corruptVoiceText(origText, maxLen, opts || {});
+  }
+
   const api = {
     encodeSjisString,
     bytesToEditorText,
@@ -1081,6 +1335,10 @@
     corruptScreenText,
     corruptVoiceText,
     corruptRecipe,
+    VOICE_CHAOS_PRESETS,
+    corruptVoiceWithPreset,
+    applyVoiceStyleToText,
+    applyVoiceStyleToRecipe,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

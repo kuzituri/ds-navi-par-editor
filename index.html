@@ -29,6 +29,7 @@
       <button class="tab-btn active" data-tab="tab-pages">ページ編集（画面＆個別音声）</button>
       <button class="tab-btn" data-tab="tab-heads">見出し編集</button>
       <button class="tab-btn" data-tab="tab-all">全エントリ一覧</button>
+      <button class="tab-btn" data-tab="tab-vstyle">全体ボイス特徴（一括適用）</button>
       <button class="tab-btn" data-tab="tab-force">全ページ固定ボイス（単体動作可）</button>
       <button class="tab-btn" data-tab="tab-chaos">崩壊モード（チートバグ）</button>
     </div>
@@ -127,6 +128,91 @@
       </div>
     </section>
 
+    <!-- タブ: 全体ボイス特徴（一括適用） -->
+    <section id="tab-vstyle" class="tab-panel">
+      <div class="editor-pane">
+        <div class="field-group">
+          <div class="field-header">
+            <span class="field-label">クイック特徴プリセット（セリフは変えずに声質・話し方だけ一括変更）</span>
+          </div>
+          <div class="preset-buttons" id="vstyleQuickBtns">
+            <button class="sm" data-quick="space">宇宙人</button>
+            <button class="sm" data-quick="giant">巨人</button>
+            <button class="sm" data-quick="robot">ロボ声</button>
+            <button class="sm" data-quick="fast_perky">早口元気</button>
+            <button class="sm" data-quick="slow_echo">スローエコー</button>
+            <button class="sm" data-quick="sisters">姉妹ボイス</button>
+            <button class="sm" data-quick="child">子供ボイス</button>
+            <button class="sm" data-quick="meimu">めいむ</button>
+            <button class="sm" data-quick="clear">指定クリア（標準）</button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="chaos-card">
+            <h3>話者・話速</h3>
+            <label class="field-label" for="vstyleSpeaker" style="font-size:0.82rem;">話者（Speaker）</label>
+            <select id="vstyleSpeaker">
+              <option value="">（指定なし）</option>
+              <option value="<\Spk_male>">男性 (&lt;\Spk_male&gt;)</option>
+              <option value="<\Spk_female>">女性 (&lt;\Spk_female&gt;)</option>
+              <option value="<\Spk_admale>">大人男性 (&lt;\Spk_admale&gt;)</option>
+              <option value="<\Spk_adfemale>">大人女性 (&lt;\Spk_adfemale&gt;)</option>
+              <option value="<\Spk_emale>">年配男性 (&lt;\Spk_emale&gt;)</option>
+              <option value="<\Spk_efemale>">年配女性 (&lt;\Spk_efemale&gt;)</option>
+              <option value="<\Spk_chmale>">男の子 (&lt;\Spk_chmale&gt;)</option>
+              <option value="<\Spk_chfemale>">女の子 (&lt;\Spk_chfemale&gt;)</option>
+              <option value="<\Spk_sisters>">姉妹 (&lt;\Spk_sisters&gt;)</option>
+              <option value="<\Spk_meimu>">めいむ (&lt;\Spk_meimu&gt;)</option>
+              <option value="<\Spk_space>">宇宙人 (&lt;\Spk_space&gt;)</option>
+              <option value="<\Spk_giant>">巨人 (&lt;\Spk_giant&gt;)</option>
+            </select>
+
+            <label class="field-label" for="vstyleSpeed" style="font-size:0.82rem;margin-top:6px;">話速（Speed）</label>
+            <select id="vstyleSpeed">
+              <option value="">（指定なし）</option>
+              <option value="<\Hsp=0>">超ゆっくり (&lt;\Hsp=0&gt;)</option>
+              <option value="<\Hsp=1>">ゆっくり (&lt;\Hsp=1&gt;)</option>
+              <option value="<\Hsp=2>">標準 (&lt;\Hsp=2&gt;)</option>
+              <option value="<\Hsp=3>">早口 (&lt;\Hsp=3&gt;)</option>
+            </select>
+          </div>
+
+          <div class="chaos-card">
+            <h3>エフェクト</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleRing" /><span>リング変調（ロボ声）</span></label>
+            <div class="inline-num-row">
+              <span>Ring:</span><input type="number" id="numVstyleRing" min="0" max="100" value="100" />
+              <span>RPrm:</span><input type="number" id="numVstyleRprm" min="0" max="100" value="50" />
+            </div>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleEcho" /><span>エコー (&lt;\Echo&gt;)</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleFir" /><span>フィルタ (&lt;\Fir&gt;)</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstylePerky" /><span>元気 (&lt;\perky&gt;)</span></label>
+          </div>
+
+          <div class="chaos-card">
+            <h3>適用オプション</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleReplaceLeading" checked /><span>先頭の既存 &lt;\...&gt; タグを置き換える</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleUseOriginal" /><span>元の音声をベースにする（OFF＝今の編集・崩壊結果に重ね掛け）</span></label>
+            <label class="field-label" for="vstyleCustomTag" style="font-size:0.82rem;margin-top:4px;">追加カスタムタグ（任意）</label>
+            <input type="text" id="vstyleCustomTag" placeholder="例: <\whisper>" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" style="font-size:0.84rem;">付与される音声タグ プレビュー</span>
+          <div id="vstyleTagPreview" class="tag-preview-box">（タグ未選択）</div>
+        </div>
+
+        <div class="toolbar">
+          <button id="btnVstyleAll" class="primary" disabled>全ページ（1/20〜20/20）の音声に一括適用</button>
+          <button id="btnVstylePage" disabled>選択中のページだけ適用</button>
+          <button id="btnVstyleForce">固定ボイスにも適用</button>
+          <button id="btnVstyleStripAll" disabled>全ページの先頭音声タグを除去</button>
+        </div>
+      </div>
+    </section>
+
     <!-- タブ4: 全ページ固定ボイス -->
     <section id="tab-force" class="tab-panel">
       <div class="editor-pane">
@@ -164,6 +250,23 @@
           <div id="chaosLevelDesc" class="level-desc">文字化け・色タグ乱入・話者切替＆リング変調／エコー乱舞の定番チートバグ状態</div>
         </div>
 
+        <div class="field-group">
+          <div class="field-header">
+            <span class="field-label">音声の崩壊パターン（プリセット）</span>
+          </div>
+          <div class="preset-buttons" id="chaosVoicePresetBtns">
+            <button class="sm preset-btn active" data-preset="standard">標準ランダム崩壊</button>
+            <button class="sm preset-btn" data-preset="alien">全員宇宙人</button>
+            <button class="sm preset-btn" data-preset="robot">全員ロボ声</button>
+            <button class="sm preset-btn" data-preset="hyper">超早口カオス</button>
+            <button class="sm preset-btn" data-preset="giant_horror">スロー巨人ホラー</button>
+            <button class="sm preset-btn" data-preset="roulette">話者ルーレット</button>
+            <button class="sm preset-btn" data-preset="stutter">レコード飛び（吃り）</button>
+            <button class="sm preset-btn" data-preset="pitch_hell">イントネーション地獄</button>
+          </div>
+          <div id="chaosVoicePresetDesc" class="level-desc">崩壊度レベルに応じてランダムに音節・アクセント・話者・エフェクトを崩します</div>
+        </div>
+
         <div class="chaos-grid">
           <div class="chaos-card">
             <h3>崩壊させる対象</h3>
@@ -190,7 +293,8 @@
 
         <div class="toolbar">
           <button id="btnChaosAll" class="danger" disabled>全ページを一気に崩壊させる</button>
-          <button id="btnChaosPage" class="primary" disabled>選択中のページだけ崩壊させる</button>
+          <button id="btnChaosVoiceOnly" class="primary" disabled>全ページの音声だけ崩壊（画面は維持）</button>
+          <button id="btnChaosPage" disabled>選択中のページだけ崩壊させる</button>
           <button id="btnChaosReset">元のテキストに戻す</button>
         </div>
 

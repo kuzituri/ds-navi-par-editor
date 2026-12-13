@@ -577,7 +577,19 @@
 
   const chaosSeedInput = document.getElementById('chaosSeedInput');
   const btnChaosRandomSeed = document.getElementById('btnChaosRandomSeed');
+  const chaosVoicePresetBtns = document.querySelectorAll('#chaosVoicePresetBtns .preset-btn');
+  const chaosVoicePresetDesc = document.getElementById('chaosVoicePresetDesc');
+  let selectedVoicePreset = 'standard';
+
+  const VOICE_PRESET_DESC_MAP = {
+    standard: '崩壊度レベルに応じてランダムに音節・アクセント・話者・エフェクトを崩します',
+  };
+  if (core.VOICE_CHAOS_PRESETS) {
+    core.VOICE_CHAOS_PRESETS.forEach((p) => { VOICE_PRESET_DESC_MAP[p.id] = p.desc; });
+  }
+
   const btnChaosAll = document.getElementById('btnChaosAll');
+  const btnChaosVoiceOnly = document.getElementById('btnChaosVoiceOnly');
   const btnChaosPage = document.getElementById('btnChaosPage');
   const btnChaosReset = document.getElementById('btnChaosReset');
   const chaosPreview = document.getElementById('chaosPreview');
@@ -598,7 +610,13 @@
   function updateChaosButtons() {
     const hasPages = !!(state.parsed && state.parsed.pagePairs && state.parsed.pagePairs.length > 0);
     btnChaosAll.disabled = !hasPages;
+    if (btnChaosVoiceOnly) btnChaosVoiceOnly.disabled = !hasPages;
     btnChaosPage.disabled = !hasPages;
+    if (typeof btnVstyleAll !== 'undefined' && btnVstyleAll) {
+      btnVstyleAll.disabled = !hasPages;
+      btnVstylePage.disabled = !hasPages;
+      btnVstyleStripAll.disabled = !hasPages;
+    }
   }
 
   function resolveSeed() {
@@ -617,7 +635,7 @@
     return h >>> 0;
   }
 
-  function runChaos(onlySelectedPage) {
+  function runChaos(onlySelectedPage, voiceOnly) {
     if (!state.parsed || state.parsed.pagePairs.length === 0) return;
     const level = parseInt(chaosLevelRange.value, 10) || 3;
     const seed = resolveSeed();
@@ -627,17 +645,18 @@
       level,
       seed,
       onlyPageIdx,
-      targetScreen: chkChaosScreen.checked,
-      targetSubHead: chkChaosSubHead.checked,
-      targetHead: chkChaosHead.checked,
-      targetVoice: chkChaosVoice.checked,
+      voicePreset: selectedVoicePreset,
+      targetScreen: voiceOnly ? false : chkChaosScreen.checked,
+      targetSubHead: voiceOnly ? false : chkChaosSubHead.checked,
+      targetHead: voiceOnly ? false : chkChaosHead.checked,
+      targetVoice: voiceOnly ? true : chkChaosVoice.checked,
       allowColor: chkChaosColor.checked,
       allowSjisGlitch: chkChaosSjis.checked,
       allowVoiceTags: chkChaosVoiceTags.checked,
       allowCrossMix: chkChaosCross.checked,
     });
 
-    if (onlyPageIdx < 0) {
+    if (onlyPageIdx < 0 && !voiceOnly) {
       state.edits.clear();
     }
     for (const [idx, val] of generated.entries()) {
@@ -691,8 +710,12 @@
   if (btnCorruptForceVoice) {
     btnCorruptForceVoice.addEventListener('click', () => {
       const level = parseInt(chaosLevelRange.value, 10) || 3;
-      const corrupted = core.corruptVoiceText(forceVoiceInput.value || 'ウメボシハキザムナ。', 120, {
+      const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
+        ? core.corruptVoiceWithPreset
+        : core.corruptVoiceText;
+      const corrupted = fn(forceVoiceInput.value || 'ウメボシハキザムナ。', 120, {
         level,
+        presetId: selectedVoicePreset,
         allowVoiceTags: chkChaosVoiceTags.checked,
       });
       forceVoiceInput.value = corrupted;
@@ -703,6 +726,141 @@
     });
   }
 
+  chaosVoicePresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedVoicePreset = btn.dataset.preset || 'standard';
+      chaosVoicePresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      if (chaosVoicePresetDesc) {
+        chaosVoicePresetDesc.textContent = VOICE_PRESET_DESC_MAP[selectedVoicePreset] || '';
+      }
+    });
+  });
+
+  if (btnChaosVoiceOnly) {
+    btnChaosVoiceOnly.addEventListener('click', () => runChaos(false, true));
+  }
+
+  // ==================== 全体ボイス特徴（一括適用） ====================
+  const vstyleQuickBtns = document.querySelectorAll('#vstyleQuickBtns button[data-quick]');
+  const vstyleSpeaker = document.getElementById('vstyleSpeaker');
+  const vstyleSpeed = document.getElementById('vstyleSpeed');
+  const chkVstyleRing = document.getElementById('chkVstyleRing');
+  const numVstyleRing = document.getElementById('numVstyleRing');
+  const numVstyleRprm = document.getElementById('numVstyleRprm');
+  const chkVstyleEcho = document.getElementById('chkVstyleEcho');
+  const chkVstyleFir = document.getElementById('chkVstyleFir');
+  const chkVstylePerky = document.getElementById('chkVstylePerky');
+  const chkVstyleReplaceLeading = document.getElementById('chkVstyleReplaceLeading');
+  const chkVstyleUseOriginal = document.getElementById('chkVstyleUseOriginal');
+  const vstyleCustomTag = document.getElementById('vstyleCustomTag');
+  const vstyleTagPreview = document.getElementById('vstyleTagPreview');
+  const btnVstyleAll = document.getElementById('btnVstyleAll');
+  const btnVstylePage = document.getElementById('btnVstylePage');
+  const btnVstyleForce = document.getElementById('btnVstyleForce');
+  const btnVstyleStripAll = document.getElementById('btnVstyleStripAll');
+
+  function getVstyleOptions() {
+    const rVal = Math.max(0, Math.min(100, parseInt(numVstyleRing.value, 10) || 100));
+    const pVal = Math.max(0, Math.min(100, parseInt(numVstyleRprm.value, 10) || 50));
+    return {
+      speaker: vstyleSpeaker.value,
+      speed: vstyleSpeed.value,
+      ring: chkVstyleRing.checked,
+      ringVal: rVal,
+      rprmVal: pVal,
+      echo: chkVstyleEcho.checked,
+      fir: chkVstyleFir.checked,
+      perky: chkVstylePerky.checked,
+      customTag: (vstyleCustomTag.value || '').trim(),
+      replaceLeadingTags: chkVstyleReplaceLeading.checked,
+      useOriginal: chkVstyleUseOriginal.checked,
+    };
+  }
+
+  function updateVstylePreview() {
+    const opts = getVstyleOptions();
+    let tag = '';
+    if (opts.speaker) tag += opts.speaker;
+    if (opts.speed) tag += opts.speed;
+    if (opts.ring) tag += `<\\Ring=${opts.ringVal}><\\RPrm=${opts.rprmVal}>`;
+    if (opts.echo) tag += '<\\Echo>';
+    if (opts.fir) tag += '<\\Fir>';
+    if (opts.perky) tag += '<\\perky>';
+    if (opts.customTag) tag += opts.customTag;
+    vstyleTagPreview.textContent = tag || '（タグ未選択：先頭タグ除去のみ実行されます）';
+  }
+
+  const VSTYLE_QUICK_MAP = {
+    space:      { speaker: '<\\Spk_space>', speed: '', ring: false, echo: false, fir: false, perky: false },
+    giant:      { speaker: '<\\Spk_giant>', speed: '', ring: false, echo: false, fir: false, perky: false },
+    robot:      { speaker: '<\\Spk_male>',  speed: '', ring: true,  ringVal: 100, rprmVal: 50, echo: false, fir: false, perky: false },
+    fast_perky: { speaker: '',              speed: '<\\Hsp=3>', ring: false, echo: false, fir: false, perky: true },
+    slow_echo:  { speaker: '',              speed: '<\\Hsp=0>', ring: false, echo: true,  fir: false, perky: false },
+    sisters:    { speaker: '<\\Spk_sisters>', speed: '', ring: false, echo: false, fir: false, perky: false },
+    child:      { speaker: '<\\Spk_chfemale>', speed: '', ring: false, echo: false, fir: false, perky: false },
+    meimu:      { speaker: '<\\Spk_meimu>', speed: '', ring: false, echo: false, fir: false, perky: false },
+    clear:      { speaker: '', speed: '', ring: false, echo: false, fir: false, perky: false },
+  };
+
+  vstyleQuickBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const q = VSTYLE_QUICK_MAP[btn.dataset.quick];
+      if (!q) return;
+      vstyleSpeaker.value = q.speaker || '';
+      vstyleSpeed.value = q.speed || '';
+      chkVstyleRing.checked = !!q.ring;
+      if (typeof q.ringVal === 'number') numVstyleRing.value = String(q.ringVal);
+      if (typeof q.rprmVal === 'number') numVstyleRprm.value = String(q.rprmVal);
+      chkVstyleEcho.checked = !!q.echo;
+      chkVstyleFir.checked = !!q.fir;
+      chkVstylePerky.checked = !!q.perky;
+      vstyleCustomTag.value = '';
+      updateVstylePreview();
+    });
+  });
+
+  [vstyleSpeaker, vstyleSpeed, chkVstyleRing, numVstyleRing, numVstyleRprm, chkVstyleEcho, chkVstyleFir, chkVstylePerky, vstyleCustomTag]
+    .forEach((el) => {
+      el.addEventListener('change', updateVstylePreview);
+      el.addEventListener('input', updateVstylePreview);
+    });
+
+  function applyVstyleToPages(onlySelectedPage, stripOnly) {
+    if (!state.parsed || state.parsed.pagePairs.length === 0) return;
+    const opts = stripOnly
+      ? { replaceLeadingTags: true, useOriginal: chkVstyleUseOriginal.checked }
+      : getVstyleOptions();
+    opts.onlyPageIdx = onlySelectedPage ? Math.max(0, state.selectedPage) : -1;
+
+    const updated = core.applyVoiceStyleToRecipe(state.parsed, state.edits, opts);
+    for (const [idx, val] of updated.entries()) {
+      setEdit(idx, val);
+    }
+
+    if (state.selectedPage >= 0) selectPage(state.selectedPage);
+    renderLists();
+    updatePar();
+
+    const scope = onlySelectedPage ? `ページ ${opts.onlyPageIdx + 1}/${state.parsed.pagePairs.length}` : `全 ${updated.size} ページ`;
+    statusText.textContent = stripOnly
+      ? `${scope}の音声から先頭タグを除去しました`
+      : `${scope}の音声に特徴を適用しました！`;
+    statusText.className = 'status-text ok';
+  }
+
+  btnVstyleAll.addEventListener('click', () => applyVstyleToPages(false, false));
+  btnVstylePage.addEventListener('click', () => applyVstyleToPages(true, false));
+  btnVstyleStripAll.addEventListener('click', () => applyVstyleToPages(false, true));
+  btnVstyleForce.addEventListener('click', () => {
+    const opts = getVstyleOptions();
+    forceVoiceInput.value = core.applyVoiceStyleToText(forceVoiceInput.value || 'ウメボシハキザムナ。', 120, opts);
+    chkForceVoice.checked = true;
+    updatePar();
+    statusText.textContent = '固定ボイスに音声特徴を適用しました！';
+    statusText.className = 'status-text ok';
+  });
+
+  updateVstylePreview();
   setChaosLevel(3);
 
   // ページ表示時に漢字辞書をバックグラウンドで事前読み込み
