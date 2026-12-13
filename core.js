@@ -448,6 +448,10 @@
             buf[datOff] === 0x44 && buf[datOff + 1] === 0x41 &&
             buf[datOff + 2] === 0x54 && buf[datOff + 3] === 0x31
           ) {
+            // Nitro SDK ヒープの解放済みブロック ("RF" = 0x52, 0x46) は別用途で再利用されるため除外
+            if (i >= 16 && buf[i - 16] === 0x52 && buf[i - 15] === 0x46) {
+              continue;
+            }
             blocks.push({
               bmgOff: i,
               bmgAddr: (0x02000000 + i) >>> 0,
@@ -722,10 +726,12 @@
           id: 'common_thanks',
           kind: 'voice',
           label: '料理完了あいさつ（「ありがとうございました！！」 ）',
-          note: '料理完成・終了時に流れる「ありがとうございました」の音声です。',
+          note: '料理完成・終了時に流れる「ありがとうございました」の音声です（条件付きPARで安全保護）。',
           addr,
           maxLen,
           origText,
+          condAddr: 0x0214EBF8,
+          condVal: addr,
           targets: [{ off: i, addr, maxLen, origText }],
         });
         break;
@@ -1063,21 +1069,7 @@
     // 切り詰め後に末尾タグや末尾アクセントが残っていれば再除去
     result = result.replace(/(?:<\\[^>]+>)+$/g, '').replace(/(?:’２|’０|＿|／|％)+$/g, '');
 
-    // 必須の動的 [HEX:...] タグが切り詰めで欠落していた場合、安全に [HEX:...] を保持した短文へフォールバック
-    if (Array.isArray(requiredHexTags) && requiredHexTags.length > 0) {
-      const missing = requiredHexTags.some((tag) => !result.includes(tag));
-      if (missing) {
-        // 先頭の1タグだけ残しつつ、必須HEXタグをすべて含める
-        const leadTagMatch = result.match(/^<\\[^>]+>/);
-        const leadTag = leadTagMatch ? leadTagMatch[0] : '';
-        const coreSeq = requiredHexTags.map((t) => 'ア' + t + 'ア').join('＿');
-        if (editorTextToBytes(leadTag + coreSeq).bytes.length <= cap) {
-          result = leadTag + coreSeq;
-        } else {
-          result = trimEditorTextToMaxBytes(coreSeq, cap);
-        }
-      }
-    }
+    // 音声崩壊では [HEX:1A...] の強制復元を行わず安全を優先
 
     const plainCheck = result.replace(/<\\[^>]+>|\[HEX:[0-9A-Fa-f]+\]|’２|’０|＿|／|％/g, '');
     if (plainCheck.length < 2 && (!requiredHexTags || requiredHexTags.length === 0)) {
@@ -1395,8 +1387,7 @@
     for (let i = 0; i < body.length; i++) {
       const tok = body[i];
       if (tok.startsWith('[HEX:')) {
-        out.push(tok);
-        kanaSinceTag++;
+        // 音声崩壊時は動的展開タグと音声タグの競合を防ぐためスキップ
         continue;
       }
       if (tok.startsWith('<\\')) continue;
@@ -1529,7 +1520,7 @@
       if (level >= 4 && cap >= 56) out.push(pick(rng, ['<\\Hsp=3>', '<\\Hsp=0>']));
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
@@ -1550,7 +1541,7 @@
       if (level >= 3 && cap >= 64) out.push('<\\Hsp=1>');
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
@@ -1570,7 +1561,7 @@
       if (level >= 4 && cap >= 64) out.push(pick(rng, ['<\\Spk_chfemale>', '<\\Spk_meimu>', '<\\Spk_sisters>']));
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         if ((tok === '＿' || tok === '／') && level >= 3) continue;
         if (rng() < rate) {
@@ -1591,7 +1582,7 @@
       // 巨人は <\Spk_giant><\Hsp=0> のみで安定動作させる
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
@@ -1612,7 +1603,7 @@
       let count = 0;
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         out.push(tok);
         count++;
@@ -1634,7 +1625,7 @@
       let fxBudget = (level >= 3 && cap >= 72) ? 1 : 0;
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate * 0.65) {
           const chunk = tokens.slice(i, Math.min(tokens.length, i + 2))
@@ -1665,7 +1656,7 @@
       let spdBudget = allowSpeed && cap >= 64 ? Math.min(2, level - 1) : 0;
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         out.push(tok);
         kanaCnt++;
@@ -1692,7 +1683,7 @@
       let count = 0;
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { out.push(tok); continue; }
+        if (tok.startsWith('[')) { continue; }
         if (tok.startsWith('<\\')) continue;
         out.push(tok);
         count++;
@@ -1819,12 +1810,44 @@
         }
       }
 
+      const condBlocks = [];
       if (hasIntroEdits) {
         for (const slot of introSlots) {
           if (!introEditsMap.has(slot.id)) continue;
           const val = introEditsMap.get(slot.id);
-          for (const t of slot.targets) {
-            writeSlice(t.off, t.maxLen, val, t.addr);
+          if (slot.condAddr && slot.condVal) {
+            const tmpBuf = new Uint8Array(origBytes);
+            const cLines = [];
+            for (const t of slot.targets) {
+              const { bytes: fullBytes } = editorTextToBytes(val);
+              let writeBytes = fullBytes;
+              if (fullBytes.length > t.maxLen) {
+                warnings.push(
+                  `${t.addr.toString(16).toUpperCase().padStart(8, '0')} が上限超過 (${fullBytes.length}B > ${t.maxLen}B) のため切り詰めました`
+                );
+                writeBytes = editorTextToBytes(val, t.maxLen).bytes;
+              }
+              for (let k = 0; k < t.maxLen; k++) {
+                tmpBuf[t.off + k] = k < writeBytes.length ? writeBytes[k] : 0x00;
+              }
+              tmpBuf[t.off + t.maxLen] = 0x00;
+              const scanStart = t.off - (t.off % 4);
+              const scanEnd = Math.ceil((t.off + t.maxLen + 1) / 4) * 4;
+              for (let off = scanStart; off < scanEnd; off += 4) {
+                const wOrig = readU32LE(origBytes, off);
+                const wNew = readU32LE(tmpBuf, off);
+                if (wOrig !== wNew) {
+                  cLines.push(`02${off.toString(16).toUpperCase().padStart(6, '0')} ${wNew.toString(16).toUpperCase().padStart(8, '0')}`);
+                }
+              }
+            }
+            if (cLines.length > 0) {
+              condBlocks.push({ condAddr: slot.condAddr, condVal: slot.condVal, lines: cLines });
+            }
+          } else {
+            for (const t of slot.targets) {
+              writeSlice(t.off, t.maxLen, val, t.addr);
+            }
           }
         }
       }
@@ -1851,6 +1874,13 @@
             );
           }
         }
+      }
+      for (const cb of condBlocks) {
+        const ca = (cb.condAddr & 0x0FFFFFFF).toString(16).toUpperCase().padStart(7, '0');
+        const cv = (cb.condVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
+        lines.push(`5${ca} ${cv}`);
+        for (const cl of cb.lines) lines.push(cl);
+        lines.push('D2000000 00000000');
       }
     }
 
@@ -1879,7 +1909,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.5';
+  const APP_VERSION = 'v0.6.6';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
