@@ -1858,7 +1858,29 @@
         }
       }
 
+      // 各変更オフセットが属する BMG ブロックを特定し、BMG先頭が "MESG" (0x4753454D) のときだけ書き込む条件付きPARで保護
+      const allBlocks = findBmgBlocks(origBytes).map((blk) => {
+        const fileSize = readU32BE(origBytes, blk.bmgOff + 8);
+        return {
+          bmgOff: blk.bmgOff,
+          bmgAddr: blk.bmgAddr,
+          endOff: blk.bmgOff + (fileSize > 0x40 && fileSize < 0x100000 ? fileSize : 0x20000),
+          magic: readU32LE(origBytes, blk.bmgOff),
+        };
+      });
+
+      const findOwnerBlock = (off) => {
+        let best = null;
+        for (const blk of allBlocks) {
+          if (off >= blk.bmgOff && off < blk.endOff) {
+            if (!best || blk.bmgOff > best.bmgOff) best = blk;
+          }
+        }
+        return best;
+      };
+
       const emittedOffsets = new Set();
+      const groupedByBlock = new Map(); // bmgAddr (or 0) -> { condAddr, condVal, lines[] }
       ranges.sort((a, b) => a[0] - b[0]);
       for (const [start, end] of ranges) {
         const scanStart = start - (start % 4);
@@ -1869,12 +1891,36 @@
           const wNew = readU32LE(buf, off);
           if (wOrig !== wNew) {
             emittedOffsets.add(off);
-            lines.push(
+            const owner = findOwnerBlock(off);
+            const key = owner ? owner.bmgAddr : 0;
+            if (!groupedByBlock.has(key)) {
+              groupedByBlock.set(key, {
+                condAddr: owner ? owner.bmgAddr : 0,
+                condVal: owner ? owner.magic : 0,
+                lines: [],
+              });
+            }
+            groupedByBlock.get(key).lines.push(
               `02${off.toString(16).toUpperCase().padStart(6, '0')} ${wNew.toString(16).toUpperCase().padStart(8, '0')}`
             );
           }
         }
       }
+
+      const sortedKeys = [...groupedByBlock.keys()].sort((a, b) => a - b);
+      for (const key of sortedKeys) {
+        const grp = groupedByBlock.get(key);
+        if (grp.condAddr && grp.condVal) {
+          const ca = (grp.condAddr & 0x0FFFFFFF).toString(16).toUpperCase().padStart(7, '0');
+          const cv = (grp.condVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
+          lines.push(`5${ca} ${cv}`);
+          for (const gl of grp.lines) lines.push(gl);
+          lines.push('D2000000 00000000');
+        } else {
+          for (const gl of grp.lines) lines.push(gl);
+        }
+      }
+
       for (const cb of condBlocks) {
         const ca = (cb.condAddr & 0x0FFFFFFF).toString(16).toUpperCase().padStart(7, '0');
         const cv = (cb.condVal >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -1909,7 +1955,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.7';
+  const APP_VERSION = 'v0.6.8';
   const BUILD_DATE = '2026-12-13';
 
   const api = {

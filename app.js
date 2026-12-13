@@ -636,14 +636,48 @@
       : `${lines.length}行あるため分割コピー可能:`;
     parSplitBar.appendChild(hint);
 
-    const totalParts = Math.ceil(lines.length / CHUNK);
+    // 条件付きPARブロック (5XXXXXXX ... D2000000) を壊さずに CHUNK 行単位で安全分割
+    const parts = [];
+    let curPart = [];
+    let activeGuard = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^5[0-9A-F]{7} [0-9A-F]{8}$/i.test(line)) {
+        // ガード開始直前でほぼ上限なら新しいPartへ移す
+        if (curPart.length >= CHUNK - 2) {
+          parts.push(curPart);
+          curPart = [];
+        }
+        activeGuard = line;
+        curPart.push(line);
+      } else if (/^D2000000 00000000$/i.test(line)) {
+        curPart.push(line);
+        activeGuard = null;
+        if (curPart.length >= CHUNK) {
+          parts.push(curPart);
+          curPart = [];
+        }
+      } else {
+        if (curPart.length >= (activeGuard ? CHUNK - 1 : CHUNK)) {
+          if (activeGuard) curPart.push('D2000000 00000000');
+          parts.push(curPart);
+          curPart = activeGuard ? [activeGuard] : [];
+        }
+        curPart.push(line);
+      }
+    }
+    if (curPart.length > 0) {
+      if (activeGuard) curPart.push('D2000000 00000000');
+      parts.push(curPart);
+    }
+
+    const totalParts = parts.length;
     for (let p = 0; p < totalParts; p++) {
-      const start = p * CHUNK;
-      const end = Math.min(lines.length, start + CHUNK);
-      const partText = lines.slice(start, end).join('\n');
+      const partLines = parts[p];
+      const partText = partLines.join('\n');
       const btn = document.createElement('button');
       btn.className = 'sm';
-      btn.textContent = `Part ${p + 1}/${totalParts} (${start + 1}〜${end}行 / ${partText.length}字)`;
+      btn.textContent = `Part ${p + 1}/${totalParts} (${partLines.length}行 / ${partText.length}字)`;
       btn.addEventListener('click', () => {
         copyTextToClipboard(partText, `Part ${p + 1}/${totalParts}`);
       });
