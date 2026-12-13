@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
-  <link rel="stylesheet" href="style.css?v=0.6.8" />
+  <link rel="stylesheet" href="style.css?v=0.6.9" />
 </head>
 <body>
   <div class="container">
     <header>
       <h1>DSお料理ナビ PAR テキスト＆音声エディタ</h1>
       <div class="header-badges">
-        <span id="appVersionBadge" class="badge-version">v0.6.8 (2026-12-13)</span>
+        <span id="appVersionBadge" class="badge-version">v0.6.9 (2026-12-13)</span>
         <span class="badge-local">ブラウザ内ローカル処理（ファイル送信なし）</span>
       </div>
     </header>
@@ -137,14 +137,14 @@
     <section id="tab-intro" class="tab-panel">
       <div class="editor-pane">
         <div class="field-header">
-          <span class="field-label">イントロ・共通ボイス・用語解説（中火など）の編集</span>
+          <span class="field-label">イントロ・共通ボイスの編集</span>
           <div class="toolbar">
             <button id="btnIntroChaosAll" class="sm danger" disabled>このタブをまとめて崩壊</button>
             <button id="btnIntroResetAll" class="sm" disabled>すべて元に戻す</button>
           </div>
         </div>
         <div id="introSlotList" class="field-group">
-          <div class="empty-hint">RAMダンプを読み込むと、開始かけ声・料理名・手順案内・用意確認・下ごしらえ終了・ありがとうございました・中火の解説（文字＆ボイス）が自動検出されます</div>
+          <div class="empty-hint">RAMダンプを読み込むと、開始かけ声・料理名・手順案内・用意確認・下ごしらえ終了・ありがとうございました の6箇所が自動検出されます（中火などの用語解説は「用語解説」タブで編集できます）</div>
         </div>
       </div>
     </section>
@@ -291,7 +291,7 @@
         <div class="toolbar">
           <button id="btnVstyleAll" class="primary" disabled>全ページ（1/20〜20/20）の音声に一括適用</button>
           <button id="btnVstylePage" disabled>選択中のページだけ適用</button>
-          <button id="btnVstyleIntro" disabled>イントロ・共通・解説ボイスにも適用</button>
+          <button id="btnVstyleIntro" disabled>イントロ・共通ボイスにも適用</button>
           <button id="btnVstyleForce">固定ボイスにも適用</button>
           <button id="btnVstyleStripAll" disabled>全ページの先頭音声タグを除去</button>
         </div>
@@ -360,7 +360,7 @@
             <label class="checkbox-row"><input type="checkbox" id="chkChaosSubHead" checked /><span>細かい手順（小見出し）</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosHead" checked /><span>大見出し・手順タイトル</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosVoice" checked /><span>個別音声（1/20〜20/20）</span></label>
-            <label class="checkbox-row"><input type="checkbox" id="chkChaosIntro" /><span>イントロ・共通ボイス・中火解説（文字＆ボイス）</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosIntro" /><span>イントロ・共通ボイス（かけ声・料理名・完了あいさつ等）</span></label>
           </div>
 
           <div class="chaos-card">
@@ -415,7 +415,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
-  <script src="core.js?v=0.6.8"></script>
-  <script src="app.js?v=0.6.8"></script>
+  <script src="core.js?v=0.6.9"></script>
+  <script src="app.js?v=0.6.9"></script>
 </body>
 </html>

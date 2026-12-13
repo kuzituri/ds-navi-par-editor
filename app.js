@@ -1054,7 +1054,7 @@
       });
       renderIntroSlots();
       updatePar();
-      statusText.textContent = `イントロ・共通・解説ボイス（${applied}箇所）に音声特徴を適用しました！`;
+      statusText.textContent = `イントロ・共通ボイス（${applied}箇所）に音声特徴を適用しました！`;
       statusText.className = 'status-text ok';
     });
   }

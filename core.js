@@ -738,47 +738,6 @@
       }
     }
 
-    // 6 & 7. 「中火」の解説（画面テキスト & ボイス）
-    let chubiScreen = null;
-    let chubiVoice = null;
-    for (const blk of blocks) {
-      if (blk.infEntries < 300) continue;
-      const p = parseBmgBlock(buf, blk.bmgOff);
-      if (!chubiScreen) {
-        const hitS = p.entries.find((e) => e.origText.includes('炎がなべ底に') && e.origText.includes('あたるくらいの'));
-        if (hitS) chubiScreen = hitS;
-      }
-      if (!chubiVoice) {
-        const hitV = p.entries.find((e) => e.origText.includes('チュービト’２ワ'));
-        if (hitV) chubiVoice = hitV;
-      }
-      if (chubiScreen && chubiVoice) break;
-    }
-    if (chubiScreen) {
-      slots.push({
-        id: 'glossary_chubi_screen',
-        kind: 'screen',
-        label: '「中火」の解説（画面テキスト）',
-        note: '用語解説「中火」を開いたときに画面へ表示される説明文です（Enterで改行 / [赤][青][黒]可）。',
-        addr: chubiScreen.addr,
-        maxLen: chubiScreen.maxLen,
-        origText: chubiScreen.origText,
-        targets: [{ off: chubiScreen.off, addr: chubiScreen.addr, maxLen: chubiScreen.maxLen, origText: chubiScreen.origText }],
-      });
-    }
-    if (chubiVoice) {
-      slots.push({
-        id: 'glossary_chubi_voice',
-        kind: 'voice',
-        label: '「中火」の解説（ボイス）',
-        note: '用語解説「中火」を開いたときに読み上げられる音声テキストです。',
-        addr: chubiVoice.addr,
-        maxLen: chubiVoice.maxLen,
-        origText: chubiVoice.origText,
-        targets: [{ off: chubiVoice.off, addr: chubiVoice.addr, maxLen: chubiVoice.maxLen, origText: chubiVoice.origText }],
-      });
-    }
-
     return slots;
   }
 
@@ -1955,7 +1914,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.8';
+  const APP_VERSION = 'v0.6.9';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
