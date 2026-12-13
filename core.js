@@ -840,7 +840,7 @@
         continue;
       } else {
         // タグ直後や文頭に「ー」「ッ」だけ来ないようにスキップ
-        if ((lastKind === 'start' || lastKind === 'tag') && (tok === 'ー' || tok === 'ッ' || tok === '。' || tok === '．' || tok === '、')) {
+        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && (tok === 'ー' || tok === 'ッ' || tok === '。' || tok === '．' || tok === '、')) {
           continue;
         }
         cleaned.push(tok);
