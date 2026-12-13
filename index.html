@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>DSお料理ナビ PAR テキスト＆音声エディタ</h1>
+      <span class="badge-local">ブラウザ内ローカル処理（ファイル送信なし）</span>
+    </header>
+
+    <div id="dropzone" class="dropzone">
+      <div class="dropzone-info">
+        <span id="fileTitle" class="dropzone-title">RAMダンプ（text.bin など）をここにドラッグ＆ドロップ</span>
+        <span id="fileSub" class="dropzone-sub">MESGbmg1 ブロックを自動解析します。ダンプ無しでも「全ページ固定ボイス」タブは単体で使えます。</span>
+      </div>
+      <div class="dropzone-actions">
+        <select id="bmgSelect" style="display:none;"></select>
+        <input type="file" id="fileInput" accept=".bin,*/*" style="display:none;" />
+        <button id="btnSelectFile" class="primary">ファイルを選択</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-pages">ページ編集（画面＆個別音声）</button>
+      <button class="tab-btn" data-tab="tab-heads">見出し編集</button>
+      <button class="tab-btn" data-tab="tab-all">全エントリ一覧</button>
+      <button class="tab-btn" data-tab="tab-force">全ページ固定ボイス（単体動作可）</button>
+    </div>
+
+    <!-- タブ1: ページ編集 -->
+    <section id="tab-pages" class="tab-panel active">
+      <div class="split">
+        <div id="pageList" class="list-pane">
+          <div class="empty-hint">RAMダンプを読み込むと 1/20〜20/20 の一覧が表示されます</div>
+        </div>
+        <div class="editor-pane">
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">画面本文 <span id="pageScreenAddr" class="addr-tag"></span></span>
+              <span id="pageScreenBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <div class="toolbar">
+              <button class="sm tag-red" data-insert="[赤]" data-target="pageScreenInput">[赤]</button>
+              <button class="sm tag-blue" data-insert="[青]" data-target="pageScreenInput">[青]</button>
+              <button class="sm tag-black" data-insert="[黒]" data-target="pageScreenInput">[黒]</button>
+            </div>
+            <textarea id="pageScreenInput" rows="4" placeholder="Enterで改行 / [赤][青][黒]で文字色切替" disabled></textarea>
+            <div id="pageScreenPreview" class="ds-preview"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">このページの個別音声 <span id="pageVoiceAddr" class="addr-tag"></span></span>
+              <span id="pageVoiceBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <div class="toolbar" id="pageVoicePresets"></div>
+            <textarea id="pageVoiceInput" rows="3" placeholder="全角カタカナ推奨 / 音声タグ可" disabled></textarea>
+            <div class="toolbar" style="justify-content: space-between;">
+              <button id="btnCopyToVoice" class="sm" disabled>画面文をカタカナにして音声へコピー</button>
+              <button id="btnResetPage" class="sm" disabled>このページを元に戻す</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- タブ2: 見出し編集 -->
+    <section id="tab-heads" class="tab-panel">
+      <div class="split">
+        <div id="headList" class="list-pane">
+          <div class="empty-hint">RAMダンプを読み込むと見出し一覧が表示されます</div>
+        </div>
+        <div class="editor-pane">
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">見出しテキスト <span id="headAddr" class="addr-tag"></span></span>
+              <span id="headBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <input type="text" id="headInput" placeholder="手順タイトルや小見出し" disabled />
+            <div id="headOrig" class="orig-box">元の文言: -</div>
+            <div class="toolbar">
+              <button id="btnResetHead" class="sm" disabled>この見出しを元に戻す</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- タブ3: 全エントリ一覧 -->
+    <section id="tab-all" class="tab-panel">
+      <div class="split">
+        <div id="allList" class="list-pane">
+          <div class="empty-hint">RAMダンプを読み込むと全 INF1 エントリが表示されます</div>
+        </div>
+        <div class="editor-pane">
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">エントリ編集 <span id="allAddr" class="addr-tag"></span></span>
+              <span id="allBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <div class="toolbar">
+              <button class="sm tag-red" data-insert="[赤]" data-target="allInput">[赤]</button>
+              <button class="sm tag-blue" data-insert="[青]" data-target="allInput">[青]</button>
+              <button class="sm tag-black" data-insert="[黒]" data-target="allInput">[黒]</button>
+            </div>
+            <textarea id="allInput" rows="5" disabled></textarea>
+            <div id="allOrig" class="orig-box">元の文言: -</div>
+            <div class="toolbar">
+              <button id="btnResetAllEntry" class="sm" disabled>このエントリを元に戻す</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- タブ4: 全ページ固定ボイス -->
+    <section id="tab-force" class="tab-panel">
+      <div class="editor-pane">
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkForceVoice" />
+          <span>全ページ同じセリフで強制上書きする（<code>023F8400</code> フック有効化 / OFFなら各ページの個別音声が鳴ります）</span>
+        </label>
+        <div class="toolbar" id="forceVoicePresets"></div>
+        <textarea id="forceVoiceInput" rows="4">&lt;\Hsp=2&gt;ウメボシハキザムナ。</textarea>
+      </div>
+    </section>
+
+    <!-- PAR コード出力 -->
+    <section class="par-section">
+      <div class="par-header">
+        <div class="par-actions">
+          <button id="btnCopyPar" class="primary">PARコードをコピー</button>
+          <button id="btnResetAll">変更をすべてリセット</button>
+        </div>
+        <span id="statusText" class="status-text">準備完了</span>
+      </div>
+      <textarea id="parOutput" readonly placeholder="編集するとここに純粋なPARコード（コメント無し）が自動生成されます"></textarea>
+    </section>
+  </div>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
