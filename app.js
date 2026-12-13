@@ -69,6 +69,8 @@
 
   const parOutput = document.getElementById('parOutput');
   const parSplitBar = document.getElementById('parSplitBar');
+  const parChunkSize = document.getElementById('parChunkSize');
+  const parLimitInfo = document.getElementById('parLimitInfo');
   const statusText = document.getElementById('statusText');
   const btnCopyPar = document.getElementById('btnCopyPar');
   const btnResetAll = document.getElementById('btnResetAll');
@@ -582,15 +584,24 @@
     if (!parSplitBar) return;
     parSplitBar.innerHTML = '';
     const lines = codeText ? codeText.split('\n').filter((l) => l.trim().length > 0) : [];
-    const CHUNK = 250;
-    if (lines.length <= CHUNK) {
+    const charLen = codeText ? codeText.length : 0;
+    const LIMIT = 16384;
+    if (parLimitInfo) {
+      const over = charLen > LIMIT;
+      parLimitInfo.textContent = `${lines.length} 行 / ${charLen.toLocaleString()} 文字 (${over ? '16,384文字超過・要分割' : '16,384文字以内'})`;
+      parLimitInfo.className = over ? 'status-text warn' : 'status-text';
+    }
+    const CHUNK = parChunkSize ? (parseInt(parChunkSize.value, 10) || 250) : 250;
+    if (lines.length <= CHUNK && charLen <= LIMIT) {
       parSplitBar.style.display = 'none';
       return;
     }
     parSplitBar.style.display = 'flex';
     const hint = document.createElement('span');
-    hint.className = 'status-text';
-    hint.textContent = `行数が多い(${lines.length}行)ため DeSmuME 用に分割コピー可能:`;
+    hint.className = 'status-text warn';
+    hint.textContent = charLen > LIMIT
+      ? `16,384文字を超過(${charLen.toLocaleString()}文字)しているため分割登録してください:`
+      : `${lines.length}行あるため分割コピー可能:`;
     parSplitBar.appendChild(hint);
 
     const totalParts = Math.ceil(lines.length / CHUNK);
@@ -600,12 +611,18 @@
       const partText = lines.slice(start, end).join('\n');
       const btn = document.createElement('button');
       btn.className = 'sm';
-      btn.textContent = `Part ${p + 1}/${totalParts} (${start + 1}〜${end}行)`;
+      btn.textContent = `Part ${p + 1}/${totalParts} (${start + 1}〜${end}行 / ${partText.length}字)`;
       btn.addEventListener('click', () => {
         copyTextToClipboard(partText, `Part ${p + 1}/${totalParts}`);
       });
       parSplitBar.appendChild(btn);
     }
+  }
+
+  if (parChunkSize) {
+    parChunkSize.addEventListener('change', () => {
+      renderParSplitButtons(parOutput.value);
+    });
   }
 
   btnCopyPar.addEventListener('click', () => {

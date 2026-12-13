@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
-  <link rel="stylesheet" href="style.css?v=20261213-2" />
+  <link rel="stylesheet" href="style.css?v=20261213-3" />
 </head>
 <body>
   <div class="container">
@@ -330,6 +330,15 @@
         <div class="par-actions">
           <button id="btnCopyPar" class="primary">PARコードをコピー</button>
           <button id="btnResetAll">変更をすべてリセット</button>
+          <label style="font-size:0.82rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
+            <span>分割単位:</span>
+            <select id="parChunkSize" style="padding:4px 8px;font-size:0.82rem;">
+              <option value="100">100行 (約1,700字)</option>
+              <option value="250" selected>250行 (約4,250字)</option>
+              <option value="500">500行 (約8,500字)</option>
+            </select>
+          </label>
+          <span id="parLimitInfo" class="status-text">0 行 / 0 文字 (上限 16,384 文字)</span>
         </div>
         <span id="statusText" class="status-text">準備完了</span>
       </div>
@@ -339,7 +348,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
-  <script src="core.js?v=20261213-2"></script>
-  <script src="app.js?v=20261213-2"></script>
+  <script src="core.js?v=20261213-3"></script>
+  <script src="app.js?v=20261213-3"></script>
 </body>
 </html>
