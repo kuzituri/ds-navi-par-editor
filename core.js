@@ -722,8 +722,7 @@
   ];
   const VOICE_SPEEDS = ['<\\Hsp=0>', '<\\Hsp=1>', '<\\Hsp=2>', '<\\Hsp=3>'];
   const VOICE_FX = [
-    '<\\Ring=100><\\RPrm=50>', '<\\Ring=80><\\RPrm=90>', '<\\Ring=100><\\RPrm=20>',
-    '<\\perky>', '<\\whisper>', '<\\shout>', '<\\sarcastic>'
+    '<\\perky>', '<\\Ring=100><\\RPrm=50>'
   ];
   const COLOR_TAGS = ['[赤]', '[青]', '[黒]'];
 
@@ -812,14 +811,14 @@
     s = s.replace(/<\\Ring=\d+>(?!<\\RPrm=\d+>)/g, '');
     s = s.replace(/(?:<\\[^>]+>)+$/g, '');
 
-    const tokens = s.match(/\[HEX:[0-9A-Fa-f]+\]|<\\Ring=\d+><\\RPrm=\d+>|<\\[^>]+>|’[０-９]|[\s\S]/g) || [];
+    const tokens = s.match(/\[HEX:[0-9A-Fa-f]+\]|<\\Ring=\d+><\\RPrm=\d+>|<\\[^>]+>|[’'][０-９]|[']|[\s\S]/g) || [];
     const cleaned = [];
     let lastKind = 'start';
     let kanaCount = 0;
 
     const isAccentOrMod = (t) =>
-      t === '’２' || t === '’０' || t === '’' || t === '＿' || t === '／' || t === '％' ||
-      /^[０-９0-9]$/.test(t);
+      t === '’２' || t === '’０' || t === '’' || t === "'２" || t === "'０" || t === "'" ||
+      t === '＿' || t === '／' || t === '％' || /^[０-９0-9]$/.test(t);
 
     for (const tok of tokens) {
       if (tok.startsWith('<\\')) {
@@ -832,8 +831,9 @@
         kanaCount++;
       } else if (isAccentOrMod(tok)) {
         // 直前が通常の仮名文字のときだけアクセント記号を許可（／２／や文頭２を完全排除）
-        if (lastKind === 'kana' && !/^[０-９0-9]$/.test(tok)) {
-          cleaned.push(tok === '’' ? '’２' : tok);
+        if (lastKind === 'kana' && !/^[０-９0-9']$/.test(tok)) {
+          const normTok = tok === '’' ? '’２' : tok.replace(/^'/, '’');
+          cleaned.push(normTok);
           lastKind = 'accent';
         }
       } else if (tok === '\n' || tok === '\r') {
@@ -1062,13 +1062,14 @@
       let lastSpeed = '';
       if (allowVoiceTags) {
         const spk = pick(rng, VOICE_SPEAKERS);
-        const fx = pick(rng, VOICE_FX);
         if (editorTextToBytes(spk).bytes.length <= maxTagBytes) out += spk;
-        if (allowSpeedChaos) {
+        if (allowSpeedChaos && rng() < 0.65) {
           lastSpeed = pickSpeedTag(rng, 5, '');
           if (editorTextToBytes(out + lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
+        } else {
+          const fx = pick(rng, VOICE_FX);
+          if (editorTextToBytes(out + fx).bytes.length <= maxTagBytes) out += fx;
         }
-        if (editorTextToBytes(out + fx).bytes.length <= maxTagBytes) out += fx;
       } else if (allowSpeedChaos) {
         lastSpeed = pickSpeedTag(rng, 5, '');
         if (editorTextToBytes(lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
@@ -1151,11 +1152,12 @@
         }
       } else if (level >= 3) {
         tryAddTag(pick(rng, VOICE_SPEAKERS));
-        if (allowSpeedChaos) {
+        if (allowSpeedChaos && rng() < 0.65) {
           lastSpeed = pickSpeedTag(rng, level, '');
           tryAddTag(lastSpeed);
+        } else {
+          tryAddTag(pick(rng, VOICE_FX));
         }
-        tryAddTag(pick(rng, VOICE_FX));
       }
     } else if (allowSpeedChaos) {
       lastSpeed = pickSpeedTag(rng, level, '');
@@ -1224,7 +1226,7 @@
     { id: 'alien', name: '全員宇宙人', desc: '<\\Spk_space>をベースに、音節を宇宙語っぽく崩す（フリーズ防止版）' },
     { id: 'robot', name: '全員ロボ声', desc: '<\\Spk_male><\\Ring=100><\\RPrm=50>をベースに、機械的な吃りと区切りを混ぜる' },
     { id: 'hyper', name: '超早口カオス', desc: '<\\Hsp=3>をベースに、早口・音節連打・促音暴走でまくし立てる' },
-    { id: 'giant_horror', name: 'スロー巨人ホラー', desc: '<\\Spk_giant><\\Hsp=0><\\whisper>をベースに、引き伸ばしと不気味な抑揚崩れを加える' },
+    { id: 'giant_horror', name: 'スロー巨人ホラー', desc: '<\\Spk_giant><\\Hsp=0>をベースに、引き伸ばしと不気味な抑揚崩れを加える（安全版）' },
     { id: 'roulette', name: '話者ルーレット', desc: '文中で男性・女性・子供・姉妹・宇宙人・巨人などの話者が次々に切り替わる' },
     { id: 'stutter', name: 'レコード飛び（吃り）', desc: '壊れたレコードのように同じフレーズが連続リピートし、時折リング変調が入る' },
     { id: 'pitch_hell', name: 'イントネーション地獄', desc: 'セリフの文字はほぼ残したまま、アクセント記号（’２/’０/＿/／/％）だけを過剰注入' },
@@ -1317,7 +1319,7 @@
     }
 
     if (presetId === 'robot') {
-      const rprm = level >= 4 ? pick(rng, [20, 80, 95]) : 50;
+      const rprm = 50;
       if (cap >= 48) out.push(`<\\Spk_male><\\Ring=100><\\RPrm=${rprm}>`);
       else out.push('<\\Spk_male>');
       if (level >= 3 && cap >= 64) out.push('<\\Hsp=1>');
@@ -1360,8 +1362,8 @@
 
     if (presetId === 'giant_horror') {
       out.push('<\\Spk_giant><\\Hsp=0>');
-      if (level >= 2 && cap >= 48) out.push('<\\whisper>');
-      if (level >= 4 && cap >= 76) out.push('<\\Ring=60><\\RPrm=20>');
+      // <\whisper> は環境によりフリーズするため不使用
+      // 巨人は <\Spk_giant><\Hsp=0> のみで安定動作させる
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
         if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
