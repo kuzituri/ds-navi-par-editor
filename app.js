@@ -2,6 +2,11 @@
   'use strict';
 
   const core = window.DsNaviCore;
+  const appVersionBadge = document.getElementById('appVersionBadge');
+  if (appVersionBadge && core && core.APP_VERSION) {
+    appVersionBadge.textContent = `${core.APP_VERSION} (${core.BUILD_DATE || ''})`.trim();
+    document.title = `DSお料理ナビ PAR エディタ ${core.APP_VERSION}`;
+  }
 
   const state = {
     fileName: '',

@@ -1645,7 +1645,12 @@
     };
   }
 
+  const APP_VERSION = 'v0.6.0';
+  const BUILD_DATE = '2026-12-13';
+
   const api = {
+    APP_VERSION,
+    BUILD_DATE,
     encodeSjisString,
     bytesToEditorText,
     editorTextToBytes,
