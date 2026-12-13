@@ -723,7 +723,7 @@
   const VOICE_SPEEDS = ['<\\Hsp=0>', '<\\Hsp=1>', '<\\Hsp=2>', '<\\Hsp=3>'];
   const VOICE_FX = [
     '<\\Ring=100><\\RPrm=50>', '<\\Ring=80><\\RPrm=90>', '<\\Ring=100><\\RPrm=20>',
-    '<\\Echo>', '<\\perky>'
+    '<\\perky>', '<\\whisper>', '<\\shout>', '<\\sarcastic>'
   ];
   const COLOR_TAGS = ['[赤]', '[青]', '[黒]'];
 
@@ -817,6 +817,10 @@
     let lastKind = 'start';
     let kanaCount = 0;
 
+    const isAccentOrMod = (t) =>
+      t === '’２' || t === '’０' || t === '’' || t === '＿' || t === '／' || t === '％' ||
+      /^[０-９0-9]$/.test(t);
+
     for (const tok of tokens) {
       if (tok.startsWith('<\\')) {
         if (lastKind === 'accent' && cleaned.length > 0) cleaned.pop();
@@ -826,14 +830,19 @@
         cleaned.push(tok);
         lastKind = 'kana';
         kanaCount++;
-      } else if (tok === '’２' || tok === '’０' || tok === '’' || tok === '＿' || tok === '／' || tok === '％') {
-        if (lastKind === 'kana') {
+      } else if (isAccentOrMod(tok)) {
+        // 直前が通常の仮名文字のときだけアクセント記号を許可（／２／や文頭２を完全排除）
+        if (lastKind === 'kana' && !/^[０-９0-9]$/.test(tok)) {
           cleaned.push(tok === '’' ? '’２' : tok);
           lastKind = 'accent';
         }
       } else if (tok === '\n' || tok === '\r') {
         continue;
       } else {
+        // タグ直後や文頭に「ー」「ッ」だけ来ないようにスキップ
+        if ((lastKind === 'start' || lastKind === 'tag') && (tok === 'ー' || tok === 'ッ' || tok === '。' || tok === '．' || tok === '、')) {
+          continue;
+        }
         cleaned.push(tok);
         lastKind = 'kana';
         kanaCount++;
@@ -842,7 +851,7 @@
 
     while (cleaned.length > 0) {
       const last = cleaned[cleaned.length - 1];
-      if (last.startsWith('<\\') || last === '’２' || last === '’０' || last === '＿' || last === '／' || last === '％') {
+      if (last.startsWith('<\\') || isAccentOrMod(last)) {
         cleaned.pop();
       } else {
         break;
@@ -1212,10 +1221,10 @@
   }
   // --- 音声崩壊プリセット & 全体ボイス特徴一括適用 ---
   const VOICE_CHAOS_PRESETS = [
-    { id: 'alien', name: '全員宇宙人', desc: '<\\Spk_space>＋エコーをベースに、音節を宇宙語っぽく崩す' },
+    { id: 'alien', name: '全員宇宙人', desc: '<\\Spk_space>をベースに、音節を宇宙語っぽく崩す（フリーズ防止版）' },
     { id: 'robot', name: '全員ロボ声', desc: '<\\Spk_male><\\Ring=100><\\RPrm=50>をベースに、機械的な吃りと区切りを混ぜる' },
     { id: 'hyper', name: '超早口カオス', desc: '<\\Hsp=3>をベースに、早口・音節連打・促音暴走でまくし立てる' },
-    { id: 'giant_horror', name: 'スロー巨人ホラー', desc: '<\\Spk_giant><\\Hsp=0><\\Echo>をベースに、引き伸ばしと不気味な抑揚崩れを加える' },
+    { id: 'giant_horror', name: 'スロー巨人ホラー', desc: '<\\Spk_giant><\\Hsp=0><\\whisper>をベースに、引き伸ばしと不気味な抑揚崩れを加える' },
     { id: 'roulette', name: '話者ルーレット', desc: '文中で男性・女性・子供・姉妹・宇宙人・巨人などの話者が次々に切り替わる' },
     { id: 'stutter', name: 'レコード飛び（吃り）', desc: '壊れたレコードのように同じフレーズが連続リピートし、時折リング変調が入る' },
     { id: 'pitch_hell', name: 'イントネーション地獄', desc: 'セリフの文字はほぼ残したまま、アクセント記号（’２/’０/＿/／/％）だけを過剰注入' },
@@ -1289,7 +1298,7 @@
 
     if (presetId === 'alien') {
       out.push('<\\Spk_space>');
-      if (level >= 3 && cap >= 48) out.push('<\\Echo>');
+      if (level >= 3 && cap >= 48) out.push('<\\perky>');
       if (level >= 4 && cap >= 56) out.push(pick(rng, ['<\\Hsp=3>', '<\\Hsp=0>']));
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
@@ -1351,7 +1360,7 @@
 
     if (presetId === 'giant_horror') {
       out.push('<\\Spk_giant><\\Hsp=0>');
-      if (level >= 2 && cap >= 48) out.push('<\\Echo>');
+      if (level >= 2 && cap >= 48) out.push('<\\whisper>');
       if (level >= 4 && cap >= 76) out.push('<\\Ring=60><\\RPrm=20>');
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
