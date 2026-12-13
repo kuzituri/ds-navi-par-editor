@@ -832,6 +832,8 @@
     '<\\Spk_sisters>', '<\\Spk_meimu>', '<\\Spk_space>', '<\\Spk_giant>'
   ];
   const VOICE_SPEEDS = ['<\\Hsp=0>', '<\\Hsp=1>', '<\\Hsp=2>', '<\\Hsp=3>'];
+  const VOICE_EXTREME_SPDS = ['<\\Spd=25>', '<\\Spd=40>', '<\\Spd=60>', '<\\Spd=180>', '<\\Spd=260>', '<\\Spd=340>'];
+  const VOICE_EXTREME_PITS = ['<\\Pit=1500>', '<\\Pit=2400>', '<\\Pit=3400>', '<\\Pit=6800>', '<\\Pit=8200>', '<\\Pit=9500>'];
   const VOICE_FX = [
     '<\\perky>', '<\\Ring=100><\\RPrm=50>'
   ];
@@ -1217,11 +1219,23 @@
     return spd;
   }
 
+  function pickExtremeTag(rng, level, lastTag) {
+    const spds = level >= 4 ? ['<\\Spd=20>', '<\\Spd=35>', '<\\Spd=280>', '<\\Spd=360>'] : VOICE_EXTREME_SPDS;
+    const pits = level >= 4 ? ['<\\Pit=1200>', '<\\Pit=2000>', '<\\Pit=8500>', '<\\Pit=9800>'] : VOICE_EXTREME_PITS;
+    const usePit = rng() < 0.5;
+    let tag = pick(rng, usePit ? pits : spds);
+    if (lastTag && tag === lastTag) {
+      tag = usePit ? pick(rng, spds) : pick(rng, pits);
+    }
+    return tag;
+  }
+
   function corruptVoiceText(origText, maxLen, opts) {
     const level = Math.max(1, Math.min(5, opts.level || 3));
     const rng = opts.rng || createRng(Date.now());
     const allowVoiceTags = opts.allowVoiceTags !== false;
     const allowSpeedChaos = opts.allowSpeedChaos !== false;
+    const allowExtremeSpdPit = !!opts.allowExtremeSpdPit;
     const pool = opts.crossPool || [];
     const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
 
@@ -1239,24 +1253,33 @@
       if (allowVoiceTags) {
         const spk = pick(rng, VOICE_SPEAKERS);
         if (editorTextToBytes(spk).bytes.length <= maxTagBytes) out += spk;
-        if (allowSpeedChaos && rng() < 0.65) {
+        if (allowExtremeSpdPit) {
+          lastSpeed = pickExtremeTag(rng, 5, '');
+          if (editorTextToBytes(out + lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
+        } else if (allowSpeedChaos && rng() < 0.65) {
           lastSpeed = pickSpeedTag(rng, 5, '');
           if (editorTextToBytes(out + lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
         } else {
           const fx = pick(rng, VOICE_FX);
           if (editorTextToBytes(out + fx).bytes.length <= maxTagBytes) out += fx;
         }
+      } else if (allowExtremeSpdPit) {
+        lastSpeed = pickExtremeTag(rng, 5, '');
+        if (editorTextToBytes(lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
       } else if (allowSpeedChaos) {
         lastSpeed = pickSpeedTag(rng, 5, '');
         if (editorTextToBytes(lastSpeed).bytes.length <= maxTagBytes) out += lastSpeed;
       }
       let used = editorTextToBytes(out).bytes.length;
-      let midBudget = (allowVoiceTags || allowSpeedChaos) && cap >= 60 ? 2 : 0;
+      let midBudget = (allowVoiceTags || allowSpeedChaos || allowExtremeSpdPit) && cap >= 60 ? 2 : 0;
       let kanaSinceTag = 0;
       while (used < cap - 2) {
         if (midBudget > 0 && kanaSinceTag >= 4 && rng() < 0.30) {
           let tag;
-          if (allowSpeedChaos && (!allowVoiceTags || rng() < 0.6)) {
+          if (allowExtremeSpdPit && rng() < 0.7) {
+            lastSpeed = pickExtremeTag(rng, 5, lastSpeed);
+            tag = lastSpeed;
+          } else if (allowSpeedChaos && (!allowVoiceTags || rng() < 0.6)) {
             lastSpeed = pickSpeedTag(rng, 5, lastSpeed);
             tag = lastSpeed;
           } else {
@@ -1316,31 +1339,48 @@
     let lastSpeed = '';
     if (allowVoiceTags) {
       if (level === 1) {
-        if (allowSpeedChaos && rng() < 0.65) {
+        if (allowExtremeSpdPit && rng() < 0.75) {
+          lastSpeed = pickExtremeTag(rng, level, '');
+          tryAddTag(lastSpeed);
+        } else if (allowSpeedChaos && rng() < 0.65) {
           lastSpeed = pickSpeedTag(rng, level, '');
           tryAddTag(lastSpeed);
         }
       } else if (level === 2) {
         tryAddTag(pick(rng, VOICE_SPEAKERS));
-        if (allowSpeedChaos && rng() < 0.8) {
+        if (allowExtremeSpdPit) {
+          lastSpeed = pickExtremeTag(rng, level, '');
+          tryAddTag(lastSpeed);
+        } else if (allowSpeedChaos && rng() < 0.8) {
           lastSpeed = pickSpeedTag(rng, level, '');
           tryAddTag(lastSpeed);
         }
       } else if (level >= 3) {
-        tryAddTag(pick(rng, VOICE_SPEAKERS));
-        if (allowSpeedChaos && rng() < 0.65) {
-          lastSpeed = pickSpeedTag(rng, level, '');
-          tryAddTag(lastSpeed);
+        if (allowExtremeSpdPit && rng() < 0.5) {
+          tryAddTag(pick(rng, VOICE_EXTREME_SPDS));
+          tryAddTag(pick(rng, VOICE_EXTREME_PITS));
         } else {
-          tryAddTag(pick(rng, VOICE_FX));
+          tryAddTag(pick(rng, VOICE_SPEAKERS));
+          if (allowExtremeSpdPit) {
+            lastSpeed = pickExtremeTag(rng, level, '');
+            tryAddTag(lastSpeed);
+          } else if (allowSpeedChaos && rng() < 0.65) {
+            lastSpeed = pickSpeedTag(rng, level, '');
+            tryAddTag(lastSpeed);
+          } else {
+            tryAddTag(pick(rng, VOICE_FX));
+          }
         }
       }
+    } else if (allowExtremeSpdPit) {
+      lastSpeed = pickExtremeTag(rng, level, '');
+      tryAddTag(lastSpeed);
     } else if (allowSpeedChaos) {
       lastSpeed = pickSpeedTag(rng, level, '');
       tryAddTag(lastSpeed);
     }
 
-    let midTagBudget = (allowVoiceTags || allowSpeedChaos) && cap >= 56
+    let midTagBudget = (allowVoiceTags || allowSpeedChaos || allowExtremeSpdPit) && cap >= 56
       ? (level >= 4 ? 3 : level >= 3 ? 2 : level >= 2 ? 1 : 0)
       : 0;
     let kanaSinceTag = 0;
@@ -1355,7 +1395,10 @@
 
       if (midTagBudget > 0 && kanaSinceTag >= (level >= 4 ? 4 : 6) && rng() < (level >= 4 ? 0.22 : 0.14)) {
         let tag;
-        if (allowSpeedChaos && (!allowVoiceTags || rng() < 0.6)) {
+        if (allowExtremeSpdPit && rng() < 0.7) {
+          lastSpeed = pickExtremeTag(rng, level, lastSpeed);
+          tag = lastSpeed;
+        } else if (allowSpeedChaos && (!allowVoiceTags || rng() < 0.6)) {
           lastSpeed = pickSpeedTag(rng, level, lastSpeed);
           tag = lastSpeed;
         } else {
@@ -1407,12 +1450,19 @@
     { id: 'stutter', name: 'レコード飛び（吃り）', desc: '壊れたレコードのように同じフレーズが連続リピートし、時折リング変調が入る' },
     { id: 'pitch_hell', name: 'イントネーション地獄', desc: 'セリフの文字はほぼ残したまま、アクセント記号（’２/’０/＿/／/％）だけを過剰注入' },
     { id: 'speed_chaos', name: 'スピード乱高下', desc: 'セリフの途中で超ゆっくり(<\\Hsp=0>)と早口(<\\Hsp=3>)がジェットコースターのように激しく切り替わる' },
+    { id: 'extreme_spd_pit', name: '極端スピード＆ピッチ崩壊', desc: '超爆速(<\\Spd=25>)⇄激遅(<\\Spd=340>)や超低音(<\\Pit=1500>)⇄超高音(<\\Pit=9500>)が文中で乱高下する' },
   ];
 
   function buildVoicePrefixFromStyle(styleOpts) {
     let prefix = '';
     if (styleOpts.speaker) prefix += styleOpts.speaker;
     if (styleOpts.speed) prefix += styleOpts.speed;
+    if (styleOpts.useRawSpd && typeof styleOpts.rawSpdVal === 'number' && !isNaN(styleOpts.rawSpdVal)) {
+      prefix += `<\\Spd=${Math.max(1, Math.min(9999, Math.round(styleOpts.rawSpdVal)))}>`;
+    }
+    if (styleOpts.useRawPit && typeof styleOpts.rawPitVal === 'number' && !isNaN(styleOpts.rawPitVal)) {
+      prefix += `<\\Pit=${Math.max(1, Math.min(99999, Math.round(styleOpts.rawPitVal)))}>`;
+    }
     if (styleOpts.ring) {
       const rVal = typeof styleOpts.ringVal === 'number' ? styleOpts.ringVal : 100;
       const pVal = typeof styleOpts.rprmVal === 'number' ? styleOpts.rprmVal : 50;
@@ -1660,6 +1710,33 @@
       return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
+    if (presetId === 'extreme_spd_pit') {
+      const interval = Math.max(3, 8 - level);
+      let budget = cap >= 80 ? (level + 2) : (cap >= 56 ? Math.min(4, level + 1) : 2);
+      const leadSpd = pick(rng, level >= 4 ? ['<\\Spd=20>', '<\\Spd=320>'] : VOICE_EXTREME_SPDS);
+      const leadPit = pick(rng, level >= 4 ? ['<\\Pit=1200>', '<\\Pit=9600>'] : VOICE_EXTREME_PITS);
+      out.push(leadSpd);
+      if (cap >= 48) out.push(leadPit);
+      let lastTag = leadPit;
+      let count = 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.startsWith('[')) { continue; }
+        if (tok.startsWith('<\\')) continue;
+        out.push(tok);
+        count++;
+        if (budget > 0 && count >= interval) {
+          lastTag = pickExtremeTag(rng, level, lastTag);
+          if (editorTextToBytes(out.join('') + lastTag).bytes.length + 10 <= cap) {
+            out.push(lastTag);
+            budget--;
+            count = 0;
+          }
+        }
+      }
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
+    }
+
     return corruptVoiceText(origText, maxLen, opts || {});
   }
 
@@ -1715,7 +1792,7 @@
             ? corruptVoiceWithPreset
             : corruptVoiceText;
           edits.set(e.idx, voiceFn(e.origText, e.maxLen, {
-            level, rng, allowVoiceTags: opts.allowVoiceTags, allowSpeedChaos: opts.allowSpeedChaos, crossPool: voicePool, presetId: opts.voicePreset
+            level, rng, allowVoiceTags: opts.allowVoiceTags, allowSpeedChaos: opts.allowSpeedChaos, allowExtremeSpdPit: opts.allowExtremeSpdPit, crossPool: voicePool, presetId: opts.voicePreset
           }));
         }
       }
@@ -1916,7 +1993,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.11';
+  const APP_VERSION = 'v0.7.0';
   const BUILD_DATE = '2026-12-13';
 
   const api = {

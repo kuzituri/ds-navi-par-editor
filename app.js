@@ -33,6 +33,10 @@
     ['ロボ', '<\\Spk_male><\\Ring=100><\\RPrm=50>'],
     ['エコー', '<\\Echo>'],
     ['元気', '<\\perky>'],
+    ['超爆速', '<\\Spd=30>'],
+    ['超スロー', '<\\Spd=300>'],
+    ['超低音', '<\\Pit=1800>'],
+    ['超高音', '<\\Pit=9000>'],
   ];
 
   const dropzone = document.getElementById('dropzone');
@@ -737,6 +741,7 @@
   const chkChaosSjis = document.getElementById('chkChaosSjis');
   const chkChaosVoiceTags = document.getElementById('chkChaosVoiceTags');
   const chkChaosSpeed = document.getElementById('chkChaosSpeed');
+  const chkChaosExtremeSpdPit = document.getElementById('chkChaosExtremeSpdPit');
   const chkChaosCross = document.getElementById('chkChaosCross');
 
   const chaosSeedInput = document.getElementById('chaosSeedInput');
@@ -824,6 +829,7 @@
       allowSjisGlitch: chkChaosSjis.checked,
       allowVoiceTags: chkChaosVoiceTags.checked,
       allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      allowExtremeSpdPit: chkChaosExtremeSpdPit ? chkChaosExtremeSpdPit.checked : false,
       allowCrossMix: chkChaosCross.checked,
     });
 
@@ -894,6 +900,7 @@
         presetId: selectedVoicePreset,
         allowVoiceTags: chkChaosVoiceTags.checked,
         allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      allowExtremeSpdPit: chkChaosExtremeSpdPit ? chkChaosExtremeSpdPit.checked : false,
       });
       forceVoiceInput.value = corrupted;
       chkForceVoice.checked = true;
@@ -921,6 +928,12 @@
   const vstyleQuickBtns = document.querySelectorAll('#vstyleQuickBtns button[data-quick]');
   const vstyleSpeaker = document.getElementById('vstyleSpeaker');
   const vstyleSpeed = document.getElementById('vstyleSpeed');
+  const chkVstyleRawSpd = document.getElementById('chkVstyleRawSpd');
+  const rngVstyleRawSpd = document.getElementById('rngVstyleRawSpd');
+  const numVstyleRawSpd = document.getElementById('numVstyleRawSpd');
+  const chkVstyleRawPit = document.getElementById('chkVstyleRawPit');
+  const rngVstyleRawPit = document.getElementById('rngVstyleRawPit');
+  const numVstyleRawPit = document.getElementById('numVstyleRawPit');
   const chkVstyleRing = document.getElementById('chkVstyleRing');
   const numVstyleRing = document.getElementById('numVstyleRing');
   const numVstyleRprm = document.getElementById('numVstyleRprm');
@@ -940,9 +953,15 @@
   function getVstyleOptions() {
     const rVal = Math.max(0, Math.min(100, parseInt(numVstyleRing.value, 10) || 100));
     const pVal = Math.max(0, Math.min(100, parseInt(numVstyleRprm.value, 10) || 50));
+    const rawSpdVal = Math.max(1, Math.min(9999, parseInt(numVstyleRawSpd ? numVstyleRawSpd.value : '100', 10) || 100));
+    const rawPitVal = Math.max(1, Math.min(99999, parseInt(numVstyleRawPit ? numVstyleRawPit.value : '5000', 10) || 5000));
     return {
       speaker: vstyleSpeaker.value,
       speed: vstyleSpeed.value,
+      useRawSpd: chkVstyleRawSpd ? chkVstyleRawSpd.checked : false,
+      rawSpdVal,
+      useRawPit: chkVstyleRawPit ? chkVstyleRawPit.checked : false,
+      rawPitVal,
       ring: chkVstyleRing.checked,
       ringVal: rVal,
       rprmVal: pVal,
@@ -960,6 +979,8 @@
     let tag = '';
     if (opts.speaker) tag += opts.speaker;
     if (opts.speed) tag += opts.speed;
+    if (opts.useRawSpd) tag += `<\\Spd=${opts.rawSpdVal}>`;
+    if (opts.useRawPit) tag += `<\\Pit=${opts.rawPitVal}>`;
     if (opts.ring) tag += `<\\Ring=${opts.ringVal}><\\RPrm=${opts.rprmVal}>`;
     if (opts.echo) tag += '<\\Echo>';
     if (opts.fir) tag += '<\\Fir>';
@@ -977,7 +998,10 @@
     sisters:    { speaker: '<\\Spk_sisters>', speed: '', ring: false, echo: false, fir: false, perky: false },
     child:      { speaker: '<\\Spk_chfemale>', speed: '', ring: false, echo: false, fir: false, perky: false },
     meimu:      { speaker: '<\\Spk_meimu>', speed: '', ring: false, echo: false, fir: false, perky: false },
-    clear:      { speaker: '', speed: '', ring: false, echo: false, fir: false, perky: false },
+    hyper_high: { speaker: '', speed: '', useRawSpd: true, rawSpdVal: 30, useRawPit: true, rawPitVal: 8500, ring: false, echo: false, fir: false, perky: false },
+    slow_bass:  { speaker: '', speed: '', useRawSpd: true, rawSpdVal: 300, useRawPit: true, rawPitVal: 1800, ring: false, echo: false, fir: false, perky: false },
+    helium:     { speaker: '', speed: '', useRawSpd: false, useRawPit: true, rawPitVal: 9500, ring: false, echo: false, fir: false, perky: false },
+    clear:      { speaker: '', speed: '', useRawSpd: false, rawSpdVal: 100, useRawPit: false, rawPitVal: 5000, ring: false, echo: false, fir: false, perky: false },
   };
 
   vstyleQuickBtns.forEach((btn) => {
@@ -986,6 +1010,18 @@
       if (!q) return;
       vstyleSpeaker.value = q.speaker || '';
       vstyleSpeed.value = q.speed || '';
+      if (chkVstyleRawSpd) {
+        chkVstyleRawSpd.checked = !!q.useRawSpd;
+        const sv = typeof q.rawSpdVal === 'number' ? q.rawSpdVal : 100;
+        numVstyleRawSpd.value = String(sv);
+        rngVstyleRawSpd.value = String(Math.max(10, Math.min(400, sv)));
+      }
+      if (chkVstyleRawPit) {
+        chkVstyleRawPit.checked = !!q.useRawPit;
+        const pv = typeof q.rawPitVal === 'number' ? q.rawPitVal : 5000;
+        numVstyleRawPit.value = String(pv);
+        rngVstyleRawPit.value = String(Math.max(1000, Math.min(9999, pv)));
+      }
       chkVstyleRing.checked = !!q.ring;
       if (typeof q.ringVal === 'number') numVstyleRing.value = String(q.ringVal);
       if (typeof q.rprmVal === 'number') numVstyleRprm.value = String(q.rprmVal);
@@ -997,11 +1033,58 @@
     });
   });
 
-  [vstyleSpeaker, vstyleSpeed, chkVstyleRing, numVstyleRing, numVstyleRprm, chkVstyleEcho, chkVstyleFir, chkVstylePerky, vstyleCustomTag]
+  [vstyleSpeaker, vstyleSpeed, chkVstyleRawSpd, numVstyleRawSpd, chkVstyleRawPit, numVstyleRawPit, chkVstyleRing, numVstyleRing, numVstyleRprm, chkVstyleEcho, chkVstyleFir, chkVstylePerky, vstyleCustomTag]
+    .filter(Boolean)
     .forEach((el) => {
       el.addEventListener('change', updateVstylePreview);
       el.addEventListener('input', updateVstylePreview);
     });
+
+  if (rngVstyleRawSpd && numVstyleRawSpd && chkVstyleRawSpd) {
+    rngVstyleRawSpd.addEventListener('input', () => {
+      numVstyleRawSpd.value = rngVstyleRawSpd.value;
+      chkVstyleRawSpd.checked = true;
+      updateVstylePreview();
+    });
+    numVstyleRawSpd.addEventListener('input', () => {
+      const v = parseInt(numVstyleRawSpd.value, 10);
+      if (!isNaN(v)) rngVstyleRawSpd.value = String(Math.max(10, Math.min(400, v)));
+      chkVstyleRawSpd.checked = true;
+      updateVstylePreview();
+    });
+    document.querySelectorAll('#vstyleSpdPresets button[data-spd]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const v = b.dataset.spd;
+        numVstyleRawSpd.value = v;
+        rngVstyleRawSpd.value = v;
+        chkVstyleRawSpd.checked = true;
+        updateVstylePreview();
+      });
+    });
+  }
+
+  if (rngVstyleRawPit && numVstyleRawPit && chkVstyleRawPit) {
+    rngVstyleRawPit.addEventListener('input', () => {
+      numVstyleRawPit.value = rngVstyleRawPit.value;
+      chkVstyleRawPit.checked = true;
+      updateVstylePreview();
+    });
+    numVstyleRawPit.addEventListener('input', () => {
+      const v = parseInt(numVstyleRawPit.value, 10);
+      if (!isNaN(v)) rngVstyleRawPit.value = String(Math.max(1000, Math.min(9999, v)));
+      chkVstyleRawPit.checked = true;
+      updateVstylePreview();
+    });
+    document.querySelectorAll('#vstylePitPresets button[data-pit]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const v = b.dataset.pit;
+        numVstyleRawPit.value = v;
+        rngVstyleRawPit.value = v;
+        chkVstyleRawPit.checked = true;
+        updateVstylePreview();
+      });
+    });
+  }
 
   function applyVstyleToPages(onlySelectedPage, stripOnly) {
     if (!state.parsed || state.parsed.pagePairs.length === 0) return;
@@ -1099,6 +1182,7 @@
       presetId: selectedVoicePreset,
       allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
       allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      allowExtremeSpdPit: chkChaosExtremeSpdPit ? chkChaosExtremeSpdPit.checked : false,
     });
   }
 
@@ -1580,6 +1664,7 @@
         presetId: selectedVoicePreset,
         allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
         allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      allowExtremeSpdPit: chkChaosExtremeSpdPit ? chkChaosExtremeSpdPit.checked : false,
       });
       glossaryVoiceInput.dispatchEvent(new Event('input'));
     });

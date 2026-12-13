@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
-  <link rel="stylesheet" href="style.css?v=0.6.11" />
+  <link rel="stylesheet" href="style.css?v=0.7.0" />
 </head>
 <body>
   <div class="container">
     <header>
       <h1>DSお料理ナビ PAR テキスト＆音声エディタ</h1>
       <div class="header-badges">
-        <span id="appVersionBadge" class="badge-version">v0.6.11 (2026-12-13)</span>
+        <span id="appVersionBadge" class="badge-version">v0.7.0 (2026-12-13)</span>
         <span class="badge-local">ブラウザ内ローカル処理（ファイル送信なし）</span>
       </div>
     </header>
@@ -228,6 +228,9 @@
             <button class="sm" data-quick="sisters">姉妹ボイス</button>
             <button class="sm" data-quick="child">子供ボイス</button>
             <button class="sm" data-quick="meimu">めいむ</button>
+            <button class="sm" data-quick="hyper_high">超爆速高音</button>
+            <button class="sm" data-quick="slow_bass">超スロー重低音</button>
+            <button class="sm" data-quick="helium">ヘリウム超高音</button>
             <button class="sm" data-quick="clear">指定クリア（標準）</button>
           </div>
         </div>
@@ -260,6 +263,35 @@
               <option value="<\Hsp=2>">標準 (&lt;\Hsp=2&gt;)</option>
               <option value="<\Hsp=3>">早口 (&lt;\Hsp=3&gt;)</option>
             </select>
+          </div>
+
+          <div class="chaos-card">
+            <h3>極端な速さ・ピッチ直指定</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleRawSpd" /><span>話速 &lt;\Spd=数値&gt;（小さいほど速い / 標準100）</span></label>
+            <div class="inline-num-row">
+              <input type="range" id="rngVstyleRawSpd" min="10" max="400" step="5" value="100" style="flex:1;" />
+              <input type="number" id="numVstyleRawSpd" min="1" max="9999" value="100" style="width:76px;" />
+            </div>
+            <div class="toolbar" id="vstyleSpdPresets" style="margin-bottom:6px;">
+              <button class="sm" data-spd="25">超爆速(25)</button>
+              <button class="sm" data-spd="50">早口(50)</button>
+              <button class="sm" data-spd="100">標準(100)</button>
+              <button class="sm" data-spd="220">激遅(220)</button>
+              <button class="sm" data-spd="350">超スロー(350)</button>
+            </div>
+
+            <label class="checkbox-row"><input type="checkbox" id="chkVstyleRawPit" /><span>ピッチ &lt;\Pit=数値&gt;（高いほど高音 / 標準5000）</span></label>
+            <div class="inline-num-row">
+              <input type="range" id="rngVstyleRawPit" min="1000" max="9999" step="100" value="5000" style="flex:1;" />
+              <input type="number" id="numVstyleRawPit" min="1" max="99999" value="5000" style="width:76px;" />
+            </div>
+            <div class="toolbar" id="vstylePitPresets">
+              <button class="sm" data-pit="1500">超低音(1500)</button>
+              <button class="sm" data-pit="3200">低音(3200)</button>
+              <button class="sm" data-pit="5000">標準(5000)</button>
+              <button class="sm" data-pit="7500">高音(7500)</button>
+              <button class="sm" data-pit="9500">超高音(9500)</button>
+            </div>
           </div>
 
           <div class="chaos-card">
@@ -349,6 +381,7 @@
             <button class="sm preset-btn" data-preset="stutter">レコード飛び（吃り）</button>
             <button class="sm preset-btn" data-preset="pitch_hell">イントネーション地獄</button>
             <button class="sm preset-btn" data-preset="speed_chaos">スピード乱高下</button>
+            <button class="sm preset-btn" data-preset="extreme_spd_pit">極端スピード＆ピッチ崩壊</button>
           </div>
           <div id="chaosVoicePresetDesc" class="level-desc">崩壊度レベルに応じてランダムに音節・アクセント・話者・エフェクトを崩します</div>
         </div>
@@ -369,6 +402,7 @@
             <label class="checkbox-row"><input type="checkbox" id="chkChaosSjis" checked /><span>Shift-JIS ズレ文字化けを混ぜる</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosVoiceTags" checked /><span>話者・エフェクトタグ（宇宙人/巨人/ロボ/エコー等）を乱入</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosSpeed" checked /><span>音声スピードをランダム変化（&lt;\Hsp=0&gt;〜&lt;\Hsp=3&gt;）</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosExtremeSpdPit" /><span>極端な速さ・ピッチをランダム変化（&lt;\Spd=25〜340&gt; / &lt;\Pit=1500〜9500&gt;）</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosCross" checked /><span>他ページの文字・フレーズを混ぜる</span></label>
           </div>
         </div>
@@ -415,7 +449,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
-  <script src="core.js?v=0.6.11"></script>
-  <script src="app.js?v=0.6.11"></script>
+  <script src="core.js?v=0.7.0"></script>
+  <script src="app.js?v=0.7.0"></script>
 </body>
 </html>
