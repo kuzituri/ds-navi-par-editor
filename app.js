@@ -173,7 +173,8 @@
           state.introSlots,
           state.introEdits,
           { enabled: chkForceVoice.checked, text: forceVoiceInput.value },
-          extraPatches
+          extraPatches,
+          getDirectEngineOpts()
         )
       : genFn(
           state.origBytes,
@@ -942,6 +943,92 @@
   const chkVstylePerky = document.getElementById('chkVstylePerky');
   const chkVstyleReplaceLeading = document.getElementById('chkVstyleReplaceLeading');
   const chkVstyleUseOriginal = document.getElementById('chkVstyleUseOriginal');
+  const chkEngSpd03 = document.getElementById('chkEngSpd03');
+  const hexEngSpd03 = document.getElementById('hexEngSpd03');
+  const decEngSpd03 = document.getElementById('decEngSpd03');
+  const chkEngPit04 = document.getElementById('chkEngPit04');
+  const hexEngPit04 = document.getElementById('hexEngPit04');
+  const decEngPit04 = document.getElementById('decEngPit04');
+  const chkEngPit06 = document.getElementById('chkEngPit06');
+  const hexEngPit06 = document.getElementById('hexEngPit06');
+  const decEngPit06 = document.getElementById('decEngPit06');
+  const chkEngUnlock06 = document.getElementById('chkEngUnlock06');
+
+  function parseHexClamped(el, maxVal, fallback) {
+    const clean = (el && el.value ? el.value : '').replace(/[^0-9A-Fa-f]/g, '').slice(0, maxVal === 0xFF ? 2 : 4);
+    if (!clean) return fallback;
+    const n = parseInt(clean, 16);
+    return isNaN(n) ? fallback : Math.max(0, Math.min(maxVal, n));
+  }
+
+  function updateEngineLabels() {
+    const sVal = parseHexClamped(hexEngSpd03, 0xFFFF, 0x0898);
+    if (decEngSpd03) decEngSpd03.textContent = `${sVal} (0x${sVal.toString(16).toUpperCase().padStart(4, '0')})`;
+    const p4Val = parseHexClamped(hexEngPit04, 0xFFFF, 0x1388);
+    if (decEngPit04) decEngPit04.textContent = `${p4Val} (0x${p4Val.toString(16).toUpperCase().padStart(4, '0')})`;
+    const p6Val = parseHexClamped(hexEngPit06, 0xFF, 0x64);
+    if (decEngPit06) decEngPit06.textContent = `${p6Val} (0x${p6Val.toString(16).toUpperCase().padStart(2, '0')})`;
+  }
+
+  function getDirectEngineOpts() {
+    return {
+      useSpd03: chkEngSpd03 ? chkEngSpd03.checked : false,
+      spd03Val: parseHexClamped(hexEngSpd03, 0xFFFF, 0x0898),
+      usePit04: chkEngPit04 ? chkEngPit04.checked : false,
+      pit04Val: parseHexClamped(hexEngPit04, 0xFFFF, 0x1388),
+      usePit06: chkEngPit06 ? chkEngPit06.checked : false,
+      pit06Val: parseHexClamped(hexEngPit06, 0xFF, 0x64),
+      unlockPit06: chkEngUnlock06 ? chkEngUnlock06.checked : false,
+    };
+  }
+
+  [chkEngSpd03, hexEngSpd03, chkEngPit04, hexEngPit04, chkEngPit06, hexEngPit06, chkEngUnlock06]
+    .filter(Boolean)
+    .forEach((el) => {
+      el.addEventListener('change', () => {
+        if (el.tagName === 'INPUT' && el.type === 'text') {
+          el.value = el.value.toUpperCase();
+        }
+        updateEngineLabels();
+        updatePar();
+      });
+      el.addEventListener('input', () => {
+        updateEngineLabels();
+        updatePar();
+      });
+    });
+
+  document.querySelectorAll('#engSpd03Presets button[data-hex]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (hexEngSpd03) hexEngSpd03.value = b.dataset.hex.toUpperCase();
+      if (chkEngSpd03) chkEngSpd03.checked = true;
+      updateEngineLabels();
+      updatePar();
+    });
+  });
+
+  document.querySelectorAll('#engPit04Presets button[data-hex]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (hexEngPit04) hexEngPit04.value = b.dataset.hex.toUpperCase();
+      if (chkEngPit04) chkEngPit04.checked = true;
+      updateEngineLabels();
+      updatePar();
+    });
+  });
+
+  document.querySelectorAll('#engPit06Presets button[data-hex]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (hexEngPit06) hexEngPit06.value = b.dataset.hex.toUpperCase();
+      if (chkEngPit06) chkEngPit06.checked = true;
+      if (chkEngUnlock06 && (parseInt(b.dataset.hex, 16) < 0x28 || parseInt(b.dataset.hex, 16) > 0xC8)) {
+        chkEngUnlock06.checked = true;
+      }
+      updateEngineLabels();
+      updatePar();
+    });
+  });
+
+  updateEngineLabels();
   const vstyleCustomTag = document.getElementById('vstyleCustomTag');
   const vstyleTagPreview = document.getElementById('vstyleTagPreview');
   const btnVstyleAll = document.getElementById('btnVstyleAll');

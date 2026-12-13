@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
-  <link rel="stylesheet" href="style.css?v=0.7.0" />
+  <link rel="stylesheet" href="style.css?v=0.7.1" />
 </head>
 <body>
   <div class="container">
     <header>
       <h1>DSお料理ナビ PAR テキスト＆音声エディタ</h1>
       <div class="header-badges">
-        <span id="appVersionBadge" class="badge-version">v0.7.0 (2026-12-13)</span>
+        <span id="appVersionBadge" class="badge-version">v0.7.1 (2026-12-13)</span>
         <span class="badge-local">ブラウザ内ローカル処理（ファイル送信なし）</span>
       </div>
     </header>
@@ -313,6 +313,52 @@
             <label class="field-label" for="vstyleCustomTag" style="font-size:0.82rem;margin-top:4px;">追加カスタムタグ（任意）</label>
             <input type="text" id="vstyleCustomTag" placeholder="例: <\whisper>" />
           </div>
+
+          <div class="chaos-card">
+            <h3>エンジン直接PAR出力（#03速さ / #04基準ピッチ / #06ピッチ倍率）</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkEngSpd03" /><span>#03 速さ直指定（<code>123D082A 0000xxxx</code> / 基準 <code>0014</code>〜<code>0898</code>・範囲突破可）</span></label>
+            <div class="inline-num-row">
+              <span style="font-size:0.78rem;color:var(--muted);">HEX:</span>
+              <input type="text" id="hexEngSpd03" value="0898" maxlength="4" style="width:76px;font-family:ui-monospace,Consolas,monospace;text-transform:uppercase;" />
+              <span id="decEngSpd03" class="status-text">2200 (0x0898)</span>
+            </div>
+            <div class="toolbar" id="engSpd03Presets" style="margin-bottom:6px;">
+              <button class="sm" data-hex="0004">極スロー(0004)</button>
+              <button class="sm" data-hex="0014">低速下限(0014)</button>
+              <button class="sm" data-hex="0032">遅め(0032)</button>
+              <button class="sm" data-hex="0100">普通(0100)</button>
+              <button class="sm" data-hex="0898">00000898</button>
+              <button class="sm" data-hex="1800">極早口突破(1800)</button>
+            </div>
+
+            <label class="checkbox-row"><input type="checkbox" id="chkEngPit04" /><span>#04 基準ピッチ直指定（<code>123D0822 0000xxxx</code> / 基準 <code>0DAC</code>〜<code>1B58</code>）</span></label>
+            <div class="inline-num-row">
+              <span style="font-size:0.78rem;color:var(--muted);">HEX:</span>
+              <input type="text" id="hexEngPit04" value="1388" maxlength="4" style="width:76px;font-family:ui-monospace,Consolas,monospace;text-transform:uppercase;" />
+              <span id="decEngPit04" class="status-text">5000 (0x1388)</span>
+            </div>
+            <div class="toolbar" id="engPit04Presets" style="margin-bottom:6px;">
+              <button class="sm" data-hex="05DC">超低音(05DC)</button>
+              <button class="sm" data-hex="0DAC">低音(0DAC)</button>
+              <button class="sm" data-hex="1388">標準(1388)</button>
+              <button class="sm" data-hex="1B58">高音(1B58)</button>
+              <button class="sm" data-hex="2710">超高音(2710)</button>
+            </div>
+
+            <label class="checkbox-row"><input type="checkbox" id="chkEngPit06" /><span>#06 ピッチ倍率・枠3（<code>220C0C18 00000006</code> / <code>020C0C20 000000yy</code>）</span></label>
+            <div class="inline-num-row">
+              <span style="font-size:0.78rem;color:var(--muted);">HEX:</span>
+              <input type="text" id="hexEngPit06" value="64" maxlength="2" style="width:64px;font-family:ui-monospace,Consolas,monospace;text-transform:uppercase;" />
+              <span id="decEngPit06" class="status-text">100 (0x64)</span>
+            </div>
+            <div class="toolbar" id="engPit06Presets" style="margin-bottom:6px;">
+              <button class="sm" data-hex="28">超低音(28)</button>
+              <button class="sm" data-hex="64">標準(64)</button>
+              <button class="sm" data-hex="C8">超高音(C8)</button>
+              <button class="sm" data-hex="FF">最大(FF)</button>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" id="chkEngUnlock06" /><span>#06 ピッチ上限解除パッチ（<code>0202BDD8 EA000004</code>）</span></label>
+          </div>
         </div>
 
         <div class="field-group">
@@ -449,7 +495,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
-  <script src="core.js?v=0.7.0"></script>
-  <script src="app.js?v=0.7.0"></script>
+  <script src="core.js?v=0.7.1"></script>
+  <script src="app.js?v=0.7.1"></script>
 </body>
 </html>
