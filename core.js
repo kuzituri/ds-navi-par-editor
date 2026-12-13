@@ -612,6 +612,462 @@
     };
   }
 
+  // --- 崩壊モード（チートバグ生成エンジン） ---
+  function createRng(seed) {
+    let a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function pick(rng, arr) {
+    return arr[Math.floor(rng() * arr.length)];
+  }
+
+  const GLITCH_CHARS_LIGHT = 'ぁぃぅぇぉっゃゅょァィゥェォッャュョー・！？。、';
+  const GLITCH_CHARS_MID = '■□▲△▼▽◆◇★☆※〒→←↑↓＝≠∞∴♂♀♪♯♭†‡¶◯＠＃＄％＆！？ぁっゃゅょァッャュョー・';
+  const GLITCH_CHARS_HEAVY = '─│┌┐┘└├┬┤┴┼━┃┏┓┛┗┣┳┫┻╋ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝﾞﾟ■◆★※〒♯†‡¶＠＄％＆';
+  const GLITCH_KANJI = '薔薇鬱竈麺醤油豚肉梅干包丁鍋炎爆裂崩壊異常警告調理不能宇宙次元食中毒塩胡椒砂糖油焼切混盛';
+
+  const VOICE_KATA_POOL = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポァィゥェォッャュョー';
+  const VOICE_ACCENT_POOL = ['’２', '’０', '＿', '／', '％', 'ー', 'ッ'];
+  const VOICE_SPEAKERS = [
+    '<\\Spk_male>', '<\\Spk_female>', '<\\Spk_admale>', '<\\Spk_adfemale>',
+    '<\\Spk_emale>', '<\\Spk_efemale>', '<\\Spk_chmale>', '<\\Spk_chfemale>',
+    '<\\Spk_sisters>', '<\\Spk_meimu>', '<\\Spk_space>', '<\\Spk_giant>'
+  ];
+  const VOICE_SPEEDS = ['<\\Hsp=0>', '<\\Hsp=1>', '<\\Hsp=2>', '<\\Hsp=3>'];
+  const VOICE_FX = [
+    '<\\Ring=100><\\RPrm=50>', '<\\Ring=80><\\RPrm=90>', '<\\Ring=100><\\RPrm=20>',
+    '<\\Echo>', '<\\perky>', '<\\Spk_space>', '<\\Spk_giant>'
+  ];
+  const COLOR_TAGS = ['[赤]', '[青]', '[黒]'];
+
+  function makeSjisShiftGlitch(plainText, rng, intensity) {
+    const raw = encodeSjisString(plainText);
+    if (raw.length < 2) return plainText;
+    const arr = Array.from(raw);
+    // バイト列を1バイトずらす or ランダムに1バイト改変（0x00, 0x0A, 0x1A は避ける）
+    if (rng() < 0.6) {
+      arr.shift();
+      arr.push(0x82);
+    }
+    const edits = Math.max(1, Math.floor(arr.length * intensity * 0.45));
+    for (let k = 0; k < edits; k++) {
+      const idx = Math.floor(rng() * arr.length);
+      let b = arr[idx];
+      if (rng() < 0.5) {
+        b = (b + Math.floor(rng() * 15) + 1) & 0xFF;
+      } else {
+        b = 0x81 + Math.floor(rng() * 0x1E);
+      }
+      if (b === 0x00 || b === 0x0A || b === 0x1A) b = 0x81;
+      arr[idx] = b;
+    }
+    const decoded = sjisDecoder.decode(new Uint8Array(arr));
+    let safe = '';
+    for (const ch of decoded) {
+      if (ch === '\uFFFD' || ch.charCodeAt(0) < 0x20) {
+        safe += GLITCH_CHARS_HEAVY[Math.floor(rng() * GLITCH_CHARS_HEAVY.length)];
+      } else {
+        safe += ch;
+      }
+    }
+    return safe;
+  }
+
+  function trimEditorTextToMaxBytes(text, maxLen) {
+    if (typeof maxLen !== 'number' || maxLen <= 0) return '';
+    // すでに収まっていればそのまま
+    if (editorTextToBytes(text).bytes.length <= maxLen) return text;
+    // トークン単位（タグ・音声タグ・1文字）で収まる分だけ残す
+    const tokens = text.match(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>|[\s\S]/g) || [];
+    let acc = '';
+    let used = 0;
+    for (const tok of tokens) {
+      const len = editorTextToBytes(tok).bytes.length;
+      if (used + len > maxLen) break;
+      acc += tok;
+      used += len;
+    }
+    return acc;
+  }
+
+  function corruptScreenText(origText, maxLen, opts) {
+    const level = Math.max(1, Math.min(5, opts.level || 3));
+    const rng = opts.rng || createRng(Date.now());
+    const allowColor = opts.allowColor !== false;
+    const allowSjisGlitch = opts.allowSjisGlitch !== false;
+    const pool = opts.crossPool || [];
+    const singleLine = !!opts.singleLine;
+
+    // 既存タグと本文を分離（[HEX:...] は分量タグなどなので Lv.1-2 ではなるべく保持）
+    const tokens = origText.match(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n|[\s\S]/g) || [];
+    const plainChars = [];
+    for (const t of tokens) {
+      if (!t.startsWith('[') && t !== '\n') plainChars.push(t);
+    }
+    if (plainChars.length === 0) return origText;
+
+    // Lv.5: 限界破壊（maxLen 付近までカオス化）
+    if (level === 5) {
+      let base = allowSjisGlitch
+        ? makeSjisShiftGlitch(plainChars.join(''), rng, 1.0)
+        : plainChars.join('');
+      let out = '';
+      let byteCount = 0;
+      const chars = Array.from(base);
+      let idx = 0;
+      while (byteCount < maxLen - 2) {
+        if (allowColor && !singleLine && rng() < 0.14 && byteCount + 7 < maxLen - 2) {
+          out += pick(rng, COLOR_TAGS);
+          byteCount += 7;
+          continue;
+        }
+        if (!singleLine && rng() < 0.12 && byteCount + 1 < maxLen) {
+          out += '\n';
+          byteCount += 1;
+          continue;
+        }
+        let ch;
+        const r = rng();
+        if (r < 0.35 && chars.length > 0) {
+          ch = chars[idx % chars.length];
+          idx++;
+        } else if (r < 0.72) {
+          ch = GLITCH_CHARS_HEAVY[Math.floor(rng() * GLITCH_CHARS_HEAVY.length)];
+        } else if (r < 0.90) {
+          ch = GLITCH_KANJI[Math.floor(rng() * GLITCH_KANJI.length)];
+        } else if (pool.length > 0) {
+          const donor = pick(rng, pool);
+          ch = donor[Math.floor(rng() * donor.length)] || '■';
+        } else {
+          ch = '■';
+        }
+        const cb = encodeSjisChar(ch).length;
+        if (byteCount + cb > maxLen) break;
+        out += ch;
+        byteCount += cb;
+      }
+      return trimEditorTextToMaxBytes(out, maxLen);
+    }
+
+    // Lv.1〜4: 元テキストをベースに確率的に崩壊
+    const rates = { 1: 0.18, 2: 0.38, 3: 0.62, 4: 0.85 };
+    const rate = rates[level];
+
+    // Lv.3-4 かつ SJIS ズレ有効なら一部または全体をシフト化け
+    let workingTokens = tokens.slice();
+    if (allowSjisGlitch && level >= 3 && rng() < (level === 4 ? 0.75 : 0.4)) {
+      const glitched = makeSjisShiftGlitch(plainChars.join(''), rng, level === 4 ? 0.8 : 0.45);
+      const gChars = Array.from(glitched);
+      let gi = 0;
+      workingTokens = workingTokens.map((t) => {
+        if (t.startsWith('[') || t === '\n') return t;
+        const ch = gChars[gi] || t;
+        gi++;
+        return rng() < (level === 4 ? 0.85 : 0.5) ? ch : t;
+      });
+    }
+
+    // 隣接シャッフル (Lv.2+)
+    if (level >= 2) {
+      const swaps = Math.max(1, Math.floor(workingTokens.length * rate * 0.5));
+      for (let s = 0; s < swaps; s++) {
+        const i = Math.floor(rng() * workingTokens.length);
+        const j = Math.floor(rng() * workingTokens.length);
+        if (!workingTokens[i].startsWith('[') && !workingTokens[j].startsWith('[') &&
+            workingTokens[i] !== '\n' && workingTokens[j] !== '\n') {
+          const tmp = workingTokens[i];
+          workingTokens[i] = workingTokens[j];
+          workingTokens[j] = tmp;
+        }
+      }
+    }
+
+    const outTokens = [];
+    let colorTagBudget = allowColor && !singleLine
+      ? (maxLen < 22 ? 1 : maxLen < 36 ? 2 : 4)
+      : 0;
+    for (let i = 0; i < workingTokens.length; i++) {
+      const tok = workingTokens[i];
+      if (tok.startsWith('[HEX:')) {
+        if (level <= 2 || rng() < 0.4) outTokens.push(tok);
+        continue;
+      }
+      if (tok === '[赤]' || tok === '[青]' || tok === '[黒]') {
+        if (allowColor) {
+          outTokens.push(rng() < rate ? pick(rng, COLOR_TAGS) : tok);
+        }
+        continue;
+      }
+      if (tok === '\n') {
+        if (!singleLine && rng() > (level >= 4 ? 0.3 : 0.1)) outTokens.push('\n');
+        continue;
+      }
+
+      // 色タグ乱入
+      if (colorTagBudget > 0 && rng() < (level === 1 ? 0.03 : level === 2 ? 0.06 : level === 3 ? 0.11 : 0.15)) {
+        outTokens.push(pick(rng, COLOR_TAGS));
+        colorTagBudget--;
+      }
+
+      if (rng() < rate) {
+        const r = rng();
+        if (level === 1) {
+          if (r < 0.35) {
+            // 濁点・文字コード微妙ズレ
+            const code = tok.charCodeAt(0);
+            if ((code >= 0x3042 && code <= 0x3092) || (code >= 0x30A2 && code <= 0x30F2)) {
+              outTokens.push(String.fromCharCode(code + (rng() < 0.5 ? 1 : -1)));
+            } else {
+              outTokens.push(GLITCH_CHARS_LIGHT[Math.floor(rng() * GLITCH_CHARS_LIGHT.length)]);
+            }
+          } else if (r < 0.65) {
+            // 文字リピート
+            outTokens.push(tok, tok);
+          } else if (r < 0.85 && pool.length > 0) {
+            const donor = pick(rng, pool);
+            outTokens.push(donor[Math.floor(rng() * donor.length)] || tok);
+          } else {
+            // ひらがな⇔カタカナ
+            const code = tok.charCodeAt(0);
+            if (code >= 0x3041 && code <= 0x3096) outTokens.push(String.fromCharCode(code + 0x60));
+            else if (code >= 0x30A1 && code <= 0x30F6) outTokens.push(String.fromCharCode(code - 0x60));
+            else outTokens.push(tok);
+          }
+        } else if (level === 2) {
+          if (r < 0.3 && pool.length > 0) {
+            const donor = pick(rng, pool);
+            outTokens.push(donor[Math.floor(rng() * donor.length)] || tok);
+          } else if (r < 0.55) {
+            outTokens.push(tok, tok);
+          } else if (r < 0.8) {
+            outTokens.push(GLITCH_CHARS_MID[Math.floor(rng() * GLITCH_CHARS_MID.length)]);
+          } else {
+            outTokens.push(GLITCH_KANJI[Math.floor(rng() * GLITCH_KANJI.length)]);
+          }
+        } else {
+          // Lv.3〜4
+          if (r < 0.42) {
+            outTokens.push(GLITCH_CHARS_HEAVY[Math.floor(rng() * GLITCH_CHARS_HEAVY.length)]);
+          } else if (r < 0.65) {
+            outTokens.push(GLITCH_KANJI[Math.floor(rng() * GLITCH_KANJI.length)]);
+          } else if (r < 0.82 && pool.length > 0) {
+            const donor = pick(rng, pool);
+            outTokens.push(donor[Math.floor(rng() * donor.length)] || tok);
+          } else if (!singleLine && r < 0.92) {
+            outTokens.push('\n', tok);
+          } else {
+            outTokens.push(tok, tok);
+          }
+        }
+      } else {
+        outTokens.push(tok);
+      }
+    }
+
+    let result = outTokens.join('');
+    if (singleLine) result = result.replace(/\n/g, '');
+    return trimEditorTextToMaxBytes(result, maxLen);
+  }
+
+  function corruptVoiceText(origText, maxLen, opts) {
+    const level = Math.max(1, Math.min(5, opts.level || 3));
+    const rng = opts.rng || createRng(Date.now());
+    const allowVoiceTags = opts.allowVoiceTags !== false;
+    const pool = opts.crossPool || [];
+    const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
+
+    // 既存の [HEX:...] や <\...> タグを分離
+    const tokens = origText.match(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>|’[０-９]|[\s\S]/g) || [];
+    const plain = tokens.filter((t) => !t.startsWith('[') && !t.startsWith('<\\'));
+    if (plain.length === 0) return origText;
+
+    // Lv.5: 宇宙語＋話者/エフェクト嵐
+    if (level === 5) {
+      let out = '';
+      if (allowVoiceTags) {
+        out += pick(rng, VOICE_SPEAKERS) + pick(rng, VOICE_SPEEDS) + pick(rng, VOICE_FX);
+      }
+      let used = editorTextToBytes(out).bytes.length;
+      while (used < cap - 2) {
+        if (allowVoiceTags && rng() < 0.16 && used + 24 < cap) {
+          const tag = rng() < 0.5 ? pick(rng, VOICE_SPEAKERS) : rng() < 0.75 ? pick(rng, VOICE_FX) : pick(rng, VOICE_SPEEDS);
+          const tl = editorTextToBytes(tag).bytes.length;
+          if (used + tl < cap - 4) {
+            out += tag;
+            used += tl;
+            continue;
+          }
+        }
+        const piece = rng() < 0.25
+          ? pick(rng, VOICE_ACCENT_POOL)
+          : VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)];
+        const pl = editorTextToBytes(piece).bytes.length;
+        if (used + pl > cap) break;
+        out += piece;
+        used += pl;
+      }
+      return trimEditorTextToMaxBytes(out, cap);
+    }
+
+    const rates = { 1: 0.18, 2: 0.38, 3: 0.62, 4: 0.85 };
+    const rate = rates[level];
+
+    let body = tokens.slice();
+    // 音節シャッフル (Lv.2+)
+    if (level >= 2) {
+      const swaps = Math.max(1, Math.floor(body.length * rate * 0.45));
+      for (let s = 0; s < swaps; s++) {
+        const i = Math.floor(rng() * body.length);
+        const j = Math.floor(rng() * body.length);
+        if (!body[i].startsWith('[') && !body[i].startsWith('<\\') &&
+            !body[j].startsWith('[') && !body[j].startsWith('<\\')) {
+          const tmp = body[i];
+          body[i] = body[j];
+          body[j] = tmp;
+        }
+      }
+    }
+
+    const out = [];
+    // 先頭に音声タグを挿入
+    if (allowVoiceTags) {
+      if (level === 1 && rng() < 0.5) {
+        out.push(pick(rng, VOICE_SPEEDS));
+      } else if (level === 2) {
+        out.push(pick(rng, VOICE_SPEAKERS));
+        if (rng() < 0.5) out.push(pick(rng, VOICE_SPEEDS));
+      } else if (level >= 3) {
+        out.push(pick(rng, VOICE_SPEAKERS));
+        out.push(pick(rng, VOICE_FX));
+        if (level === 4) out.push(pick(rng, VOICE_SPEEDS));
+      }
+    }
+
+    let midTagBudget = allowVoiceTags ? (level === 1 ? 0 : level === 2 ? 1 : level === 3 ? 2 : 4) : 0;
+
+    for (let i = 0; i < body.length; i++) {
+      const tok = body[i];
+      if (tok.startsWith('[HEX:')) {
+        if (level <= 2) out.push(tok);
+        continue;
+      }
+      if (tok.startsWith('<\\')) {
+        if (level <= 2) out.push(tok);
+        continue;
+      }
+
+      // 途中で話者・エフェクト切替を挟む
+      if (midTagBudget > 0 && i > 2 && rng() < (level === 2 ? 0.04 : level === 3 ? 0.08 : 0.14)) {
+        out.push(rng() < 0.55 ? pick(rng, VOICE_SPEAKERS) : pick(rng, VOICE_FX));
+        midTagBudget--;
+      }
+
+      if (rng() < rate) {
+        const r = rng();
+        if (r < 0.30) {
+          // ランダムカタカナへ置換
+          out.push(VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)]);
+        } else if (r < 0.55) {
+          // アクセント・長音・促音暴走
+          out.push(tok, pick(rng, VOICE_ACCENT_POOL));
+        } else if (r < 0.78) {
+          // 吃り・リピート（2〜3文字塊）
+          const chunk = body.slice(i, Math.min(body.length, i + 2)).filter((x) => !x.startsWith('[') && !x.startsWith('<\\')).join('');
+          out.push(chunk, chunk);
+        } else if (pool.length > 0) {
+          // 他ページ音声から断片混入
+          const donor = pick(rng, pool);
+          const start = Math.floor(rng() * Math.max(1, donor.length - 3));
+          out.push(donor.slice(start, start + 3));
+        } else {
+          out.push(VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)]);
+        }
+      } else {
+        out.push(tok);
+      }
+    }
+
+    return trimEditorTextToMaxBytes(out.join(''), cap);
+  }
+
+  function corruptRecipe(parsed, opts) {
+    if (!parsed || !parsed.entries) return new Map();
+    const seed = typeof opts.seed === 'number' && !isNaN(opts.seed) ? opts.seed : (Date.now() & 0x7FFFFFFF);
+    const rng = createRng(seed);
+    const level = Math.max(1, Math.min(5, opts.level || 3));
+    const edits = new Map();
+
+    const { entries, pagePairs, headIndices } = parsed;
+    const targetPage = typeof opts.onlyPageIdx === 'number' && opts.onlyPageIdx >= 0 ? opts.onlyPageIdx : -1;
+
+    // クロスオーバー用の文字プール作成
+    const screenPool = [];
+    const voicePool = [];
+    if (opts.allowCrossMix !== false) {
+      pagePairs.forEach((p) => {
+        const st = entries[p.screenIdx].origText.replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n/g, '');
+        if (st) screenPool.push(st);
+        const vt = entries[p.voiceIdx].origText.replace(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>/g, '');
+        if (vt) voicePool.push(vt);
+      });
+    }
+
+    const subHeadSet = new Set();
+    pagePairs.forEach((p) => { if (p.subHeadIdx >= 0) subHeadSet.add(p.subHeadIdx); });
+
+    // 1. ページ単位（小見出し・画面本文・個別音声）
+    pagePairs.forEach((pair, pIdx) => {
+      if (targetPage >= 0 && targetPage !== pIdx) return;
+
+      if (opts.targetSubHead && pair.subHeadIdx >= 0) {
+        const e = entries[pair.subHeadIdx];
+        if (e && e.maxLen > 0) {
+          edits.set(e.idx, corruptScreenText(e.origText, e.maxLen, {
+            level, rng, allowColor: false, allowSjisGlitch: opts.allowSjisGlitch, crossPool: screenPool, singleLine: true
+          }));
+        }
+      }
+      if (opts.targetScreen) {
+        const e = entries[pair.screenIdx];
+        if (e && e.maxLen > 0) {
+          edits.set(e.idx, corruptScreenText(e.origText, e.maxLen, {
+            level, rng, allowColor: opts.allowColor, allowSjisGlitch: opts.allowSjisGlitch, crossPool: screenPool, singleLine: false
+          }));
+        }
+      }
+      if (opts.targetVoice) {
+        const e = entries[pair.voiceIdx];
+        if (e && e.maxLen > 0) {
+          edits.set(e.idx, corruptVoiceText(e.origText, e.maxLen, {
+            level, rng, allowVoiceTags: opts.allowVoiceTags, crossPool: voicePool
+          }));
+        }
+      }
+    });
+
+    // 2. 大見出し・手順タイトル（全ページモード時）
+    if (opts.targetHead && targetPage < 0) {
+      headIndices.forEach((idx) => {
+        if (subHeadSet.has(idx)) return;
+        const e = entries[idx];
+        if (e && e.maxLen > 0) {
+          edits.set(e.idx, corruptScreenText(e.origText, e.maxLen, {
+            level, rng, allowColor: false, allowSjisGlitch: opts.allowSjisGlitch, crossPool: screenPool, singleLine: true
+          }));
+        }
+      });
+    }
+
+    return edits;
+  }
+
   const api = {
     encodeSjisString,
     bytesToEditorText,
@@ -622,6 +1078,9 @@
     findBmgBlocks,
     parseBmgBlock,
     generatePar,
+    corruptScreenText,
+    corruptVoiceText,
+    corruptRecipe,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

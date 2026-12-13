@@ -30,6 +30,7 @@
       <button class="tab-btn" data-tab="tab-heads">見出し編集</button>
       <button class="tab-btn" data-tab="tab-all">全エントリ一覧</button>
       <button class="tab-btn" data-tab="tab-force">全ページ固定ボイス（単体動作可）</button>
+      <button class="tab-btn" data-tab="tab-chaos">崩壊モード（チートバグ）</button>
     </div>
 
     <!-- タブ1: ページ編集 -->
@@ -137,7 +138,64 @@
         <textarea id="forceVoiceInput" rows="4">&lt;\Hsp=2&gt;ウメボシハキザムナ。</textarea>
         <div class="toolbar">
           <button id="btnConvertForceVoice" class="sm">入力文をカタカナに変換（漢字対応）</button>
+          <button id="btnCorruptForceVoice" class="sm danger">このセリフを崩す（崩壊度Lv.<span id="forceChaosLv">3</span>）</button>
         </div>
+      </div>
+    </section>
+
+    <!-- タブ5: 崩壊モード（チートバグ） -->
+    <section id="tab-chaos" class="tab-panel">
+      <div class="editor-pane">
+        <div class="field-group">
+          <div class="field-header">
+            <span class="field-label">崩壊度レベル（1〜5段階）</span>
+            <span id="chaosLevelBadge" class="level-badge">Lv.3 本格チートバグ</span>
+          </div>
+          <div class="level-row">
+            <input type="range" id="chaosLevelRange" min="1" max="5" step="1" value="3" />
+          </div>
+          <div class="level-buttons" id="chaosLevelBtns">
+            <button class="sm level-btn" data-lv="1">Lv.1 微バグ</button>
+            <button class="sm level-btn" data-lv="2">Lv.2 じわ崩壊</button>
+            <button class="sm level-btn active" data-lv="3">Lv.3 本格チートバグ</button>
+            <button class="sm level-btn" data-lv="4">Lv.4 カオス</button>
+            <button class="sm level-btn" data-lv="5">Lv.5 限界破壊</button>
+          </div>
+          <div id="chaosLevelDesc" class="level-desc">文字化け・色タグ乱入・話者切替＆リング変調／エコー乱舞の定番チートバグ状態</div>
+        </div>
+
+        <div class="chaos-grid">
+          <div class="chaos-card">
+            <h3>崩壊させる対象</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosScreen" checked /><span>画面本文（1/20〜20/20）</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosSubHead" checked /><span>細かい手順（小見出し）</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosHead" checked /><span>大見出し・手順タイトル</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosVoice" checked /><span>個別音声（1/20〜20/20）</span></label>
+          </div>
+
+          <div class="chaos-card">
+            <h3>崩し方オプション</h3>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosColor" checked /><span>色タグ（[赤][青][黒]）を乱入</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosSjis" checked /><span>Shift-JIS ズレ文字化けを混ぜる</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosVoiceTags" checked /><span>話者・エフェクトタグ（宇宙人/巨人/ロボ/エコー等）を乱入</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosCross" checked /><span>他ページの文字・フレーズを混ぜる</span></label>
+          </div>
+        </div>
+
+        <div class="seed-row">
+          <span class="field-label">シード値:</span>
+          <input type="text" id="chaosSeedInput" placeholder="空欄＝毎回ランダム" />
+          <button id="btnChaosRandomSeed" class="sm">ランダム値セット</button>
+        </div>
+
+        <div class="toolbar">
+          <button id="btnChaosAll" class="danger" disabled>全ページを一気に崩壊させる</button>
+          <button id="btnChaosPage" class="primary" disabled>選択中のページだけ崩壊させる</button>
+          <button id="btnChaosReset">元のテキストに戻す</button>
+        </div>
+
+        <div id="chaosPreview" class="chaos-preview">RAMダンプを読み込んで「全ページを一気に崩壊させる」を押すと、ここにサンプル結果と下部のPARコードが生成されます。
+※ 崩したあとも「ページ編集」タブで個別に手直しできます。</div>
       </div>
     </section>
 

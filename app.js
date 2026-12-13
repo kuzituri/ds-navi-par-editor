@@ -320,6 +320,7 @@
     }
     if (state.parsed.headIndices.length > 0) selectHead(state.parsed.headIndices[0]);
     if (state.parsed.entries.length > 0) selectAllEntry(0);
+    if (typeof updateChaosButtons === 'function') updateChaosButtons();
     updatePar();
   }
 
@@ -550,6 +551,160 @@
     }
     updatePar();
   });
+  // ==================== 崩壊モード（チートバグ） ====================
+  const CHAOS_LEVEL_META = {
+    1: { badge: 'Lv.1 微バグ', desc: '誤字・脱字・濁点ズレ・イントネーション崩れなど、じわっと違和感が出る軽度な崩壊' },
+    2: { badge: 'Lv.2 じわ崩壊', desc: '文字シャッフル・文字リピート・他ページ混入・ときどき話者チェンジが起きる中度な崩壊' },
+    3: { badge: 'Lv.3 本格チートバグ', desc: '文字化け・色タグ乱入・話者切替＆リング変調／エコー乱舞の定番チートバグ状態' },
+    4: { badge: 'Lv.4 カオス', desc: 'Shift-JISズレ文字化け・記号まみれ・超高速の話者＆エフェクト切替で原型がほぼ崩壊' },
+    5: { badge: 'Lv.5 限界破壊', desc: 'バイト上限いっぱいまで化け文字・記号・色タグ・宇宙語＆変調嵐を詰め込む最大崩壊（終端保護あり）' },
+  };
+
+  const chaosLevelRange = document.getElementById('chaosLevelRange');
+  const chaosLevelBadge = document.getElementById('chaosLevelBadge');
+  const chaosLevelDesc = document.getElementById('chaosLevelDesc');
+  const chaosLevelBtns = document.querySelectorAll('#chaosLevelBtns .level-btn');
+  const forceChaosLv = document.getElementById('forceChaosLv');
+
+  const chkChaosScreen = document.getElementById('chkChaosScreen');
+  const chkChaosSubHead = document.getElementById('chkChaosSubHead');
+  const chkChaosHead = document.getElementById('chkChaosHead');
+  const chkChaosVoice = document.getElementById('chkChaosVoice');
+  const chkChaosColor = document.getElementById('chkChaosColor');
+  const chkChaosSjis = document.getElementById('chkChaosSjis');
+  const chkChaosVoiceTags = document.getElementById('chkChaosVoiceTags');
+  const chkChaosCross = document.getElementById('chkChaosCross');
+
+  const chaosSeedInput = document.getElementById('chaosSeedInput');
+  const btnChaosRandomSeed = document.getElementById('btnChaosRandomSeed');
+  const btnChaosAll = document.getElementById('btnChaosAll');
+  const btnChaosPage = document.getElementById('btnChaosPage');
+  const btnChaosReset = document.getElementById('btnChaosReset');
+  const chaosPreview = document.getElementById('chaosPreview');
+  const btnCorruptForceVoice = document.getElementById('btnCorruptForceVoice');
+
+  function setChaosLevel(lv) {
+    const n = Math.max(1, Math.min(5, parseInt(lv, 10) || 3));
+    chaosLevelRange.value = String(n);
+    const meta = CHAOS_LEVEL_META[n];
+    chaosLevelBadge.textContent = meta.badge;
+    chaosLevelDesc.textContent = meta.desc;
+    if (forceChaosLv) forceChaosLv.textContent = String(n);
+    chaosLevelBtns.forEach((b) => {
+      b.classList.toggle('active', parseInt(b.dataset.lv, 10) === n);
+    });
+  }
+
+  function updateChaosButtons() {
+    const hasPages = !!(state.parsed && state.parsed.pagePairs && state.parsed.pagePairs.length > 0);
+    btnChaosAll.disabled = !hasPages;
+    btnChaosPage.disabled = !hasPages;
+  }
+
+  function resolveSeed() {
+    const raw = (chaosSeedInput.value || '').trim();
+    if (raw === '') {
+      return Math.floor(Math.random() * 0x7FFFFFFF) + 1;
+    }
+    const asNum = parseInt(raw, 10);
+    if (!isNaN(asNum)) return asNum >>> 0;
+    // 文字列シードをハッシュ化
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function runChaos(onlySelectedPage) {
+    if (!state.parsed || state.parsed.pagePairs.length === 0) return;
+    const level = parseInt(chaosLevelRange.value, 10) || 3;
+    const seed = resolveSeed();
+    const onlyPageIdx = onlySelectedPage ? Math.max(0, state.selectedPage) : -1;
+
+    const generated = core.corruptRecipe(state.parsed, {
+      level,
+      seed,
+      onlyPageIdx,
+      targetScreen: chkChaosScreen.checked,
+      targetSubHead: chkChaosSubHead.checked,
+      targetHead: chkChaosHead.checked,
+      targetVoice: chkChaosVoice.checked,
+      allowColor: chkChaosColor.checked,
+      allowSjisGlitch: chkChaosSjis.checked,
+      allowVoiceTags: chkChaosVoiceTags.checked,
+      allowCrossMix: chkChaosCross.checked,
+    });
+
+    if (onlyPageIdx < 0) {
+      state.edits.clear();
+    }
+    for (const [idx, val] of generated.entries()) {
+      setEdit(idx, val);
+    }
+
+    if (state.selectedPage >= 0) selectPage(state.selectedPage);
+    if (state.selectedHeadIdx >= 0) selectHead(state.selectedHeadIdx);
+    if (state.selectedAllIdx >= 0) selectAllEntry(state.selectedAllIdx);
+    renderLists();
+    updatePar();
+
+    // プレビュー出力
+    const previewLines = [];
+    const targetLabel = onlyPageIdx >= 0 ? `ページ ${onlyPageIdx + 1}/${state.parsed.pagePairs.length}` : '全ページ';
+    previewLines.push(`【適用完了】${targetLabel} / ${CHAOS_LEVEL_META[level].badge} / Seed=${seed} / 変更=${generated.size}件`);
+    const samplePairs = onlyPageIdx >= 0
+      ? [state.parsed.pagePairs[onlyPageIdx]]
+      : state.parsed.pagePairs.slice(0, 3);
+    samplePairs.forEach((pair) => {
+      const scr = getCurrentText(pair.screenIdx).replace(/\n/g, '\\n');
+      const voi = getCurrentText(pair.voiceIdx);
+      previewLines.push(`--- ${pair.pageNum}/${pair.totalPages} ---`);
+      if (pair.subHeadIdx >= 0 && state.parsed.entries[pair.subHeadIdx].maxLen > 0) {
+        previewLines.push(`  小見出し: ${getCurrentText(pair.subHeadIdx)}`);
+      }
+      previewLines.push(`  画面本文: ${scr}`);
+      previewLines.push(`  個別音声: ${voi}`);
+    });
+    chaosPreview.textContent = previewLines.join('\n');
+    statusText.textContent = `${targetLabel}を ${CHAOS_LEVEL_META[level].badge} で崩壊させました！（Seed: ${seed}）`;
+    statusText.className = 'status-text ok';
+  }
+
+  chaosLevelRange.addEventListener('input', () => setChaosLevel(chaosLevelRange.value));
+  chaosLevelBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setChaosLevel(btn.dataset.lv));
+  });
+
+  btnChaosRandomSeed.addEventListener('click', () => {
+    chaosSeedInput.value = String(Math.floor(Math.random() * 999999) + 1);
+  });
+
+  btnChaosAll.addEventListener('click', () => runChaos(false));
+  btnChaosPage.addEventListener('click', () => runChaos(true));
+  btnChaosReset.addEventListener('click', () => {
+    btnResetAll.click();
+    chaosPreview.textContent = '元のテキストにリセットしました。';
+  });
+
+  if (btnCorruptForceVoice) {
+    btnCorruptForceVoice.addEventListener('click', () => {
+      const level = parseInt(chaosLevelRange.value, 10) || 3;
+      const corrupted = core.corruptVoiceText(forceVoiceInput.value || 'ウメボシハキザムナ。', 120, {
+        level,
+        allowVoiceTags: chkChaosVoiceTags.checked,
+      });
+      forceVoiceInput.value = corrupted;
+      chkForceVoice.checked = true;
+      updatePar();
+      statusText.textContent = `固定ボイスを ${CHAOS_LEVEL_META[level].badge} で崩壊させました！`;
+      statusText.className = 'status-text ok';
+    });
+  }
+
+  setChaosLevel(3);
+
   // ページ表示時に漢字辞書をバックグラウンドで事前読み込み
   if (core.preloadTokenizer) { setTimeout(() => core.preloadTokenizer(), 300); }
 })();
