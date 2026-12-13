@@ -776,6 +776,66 @@
     return slots;
   }
 
+  // --- 用語解説（画面テキスト＆ボイス 379件ペア）自動検出 ---
+  function extractGlossaryTitle(voiceText, screenText) {
+    const cleanV = (voiceText || '')
+      .replace(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>/g, '')
+      .replace(/[’'][０-９0-9]|％/g, '');
+    // 「〇〇トワ＿」形式から見出しを抽出
+    let m = cleanV.match(/^[_＿／]*([^_＿／]{2,18}?)トワ/);
+    if (m) return m[1].replace(/[０-９0-9]+$/g, '');
+    // 「デワ＿〇〇オ／」形式
+    m = cleanV.match(/^デワ[_＿／]+([^_＿／]{2,16})/);
+    if (m) return m[1].replace(/[０-９0-9]+$/g, '');
+    // その他は画面テキストの先頭12文字
+    const cleanS = (screenText || '')
+      .replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]/g, '')
+      .replace(/\n/g, ' ')
+      .trim();
+    return cleanS.slice(0, 14) || '(解説)';
+  }
+
+  function findGlossaryPairs(buf) {
+    const blocks = findBmgBlocks(buf);
+    let screenBlock = null;
+    let voiceBlock = null;
+
+    for (const blk of blocks) {
+      if (blk.infEntries < 100) continue;
+      const p = parseBmgBlock(buf, blk.bmgOff);
+      if (!screenBlock) {
+        const isGlossScreen = p.entries.some((e) => e.origText.includes('炎がなべ底に') && e.origText.includes('あたるくらいの'));
+        if (isGlossScreen) screenBlock = p;
+      }
+      if (!voiceBlock) {
+        const isGlossVoice = p.entries.some((e) => e.origText.includes('チュービト’２ワ'));
+        if (isGlossVoice) voiceBlock = p;
+      }
+      if (screenBlock && voiceBlock) break;
+    }
+
+    if (!screenBlock || !voiceBlock) return [];
+    const count = Math.min(screenBlock.entries.length, voiceBlock.entries.length);
+    const pairs = [];
+    for (let i = 0; i < count; i++) {
+      const se = screenBlock.entries[i];
+      const ve = voiceBlock.entries[i];
+      if ((!se || se.maxLen <= 0) && (!ve || ve.maxLen <= 0)) continue;
+      const title = extractGlossaryTitle(ve ? ve.origText : '', se ? se.origText : '');
+      const cleanVoiceSearch = (ve ? ve.origText : '')
+        .replace(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>/g, '')
+        .replace(/[’'][０-９0-9]|[＿／％０-９0-9]/g, '');
+      pairs.push({
+        idx: i,
+        title,
+        searchVoiceNorm: cleanVoiceSearch,
+        screen: se,
+        voice: ve,
+      });
+    }
+    return pairs;
+  }
+
   // --- 崩壊モード（チートバグ生成エンジン・フリーズ防止安全版） ---
   function createRng(seed) {
     let a = (seed >>> 0) || 1;
@@ -1672,13 +1732,14 @@
     return edits;
   }
 
-  function generateParAll(origBytes, entries, editsMap, introSlots, introEditsMap, forceVoiceOpts) {
+  function generateParAll(origBytes, entries, editsMap, introSlots, introEditsMap, forceVoiceOpts, extraPatches) {
     const lines = [];
     const warnings = [];
     const hasMainEdits = !!(origBytes && entries && editsMap && editsMap.size > 0);
     const hasIntroEdits = !!(origBytes && introSlots && introEditsMap && introEditsMap.size > 0);
+    const hasExtraPatches = !!(origBytes && Array.isArray(extraPatches) && extraPatches.length > 0);
 
-    if (hasMainEdits || hasIntroEdits) {
+    if (hasMainEdits || hasIntroEdits || hasExtraPatches) {
       const buf = new Uint8Array(origBytes);
       const ranges = [];
 
@@ -1713,6 +1774,12 @@
           for (const t of slot.targets) {
             writeSlice(t.off, t.maxLen, val, t.addr);
           }
+        }
+      }
+
+      if (hasExtraPatches) {
+        for (const patch of extraPatches) {
+          writeSlice(patch.off, patch.maxLen, patch.val, patch.addr);
         }
       }
 
@@ -1760,7 +1827,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.3';
+  const APP_VERSION = 'v0.6.4';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
@@ -1775,6 +1842,7 @@
     findBmgBlocks,
     parseBmgBlock,
     findIntroSlots,
+    findGlossaryPairs,
     generatePar,
     generateParAll,
     sanitizeScreenText,

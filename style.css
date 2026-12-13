@@ -563,3 +563,34 @@ button.danger:hover {
   padding: 4px 10px;
   border-radius: 999px;
 }
+
+/* 用語解説検索バー */
+.glossary-search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.glossary-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.glossary-search-row input[type="text"] {
+  flex: 1;
+  min-width: 220px;
+}
+
+.glossary-chip.active {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: var(--blue);
+  color: #fff;
+  font-weight: 700;
+}

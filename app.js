@@ -16,7 +16,10 @@
     edits: new Map(),
     introSlots: [],
     introEdits: new Map(),
+    glossaryPairs: [],
+    glossaryEdits: new Map(),
     selectedPage: -1,
+    selectedGlossaryIdx: -1,
     selectedHeadIdx: -1,
     selectedAllIdx: -1,
   };
@@ -114,8 +117,9 @@
     el.classList.toggle('over', bytes.length > maxLen);
   }
 
-  function renderDsPreview(text) {
-    pageScreenPreview.innerHTML = '';
+  function renderDsPreview(text, targetEl) {
+    const box = targetEl || pageScreenPreview;
+    box.innerHTML = '';
     let colorClass = 'c-black';
     const tokenRegex = /(\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\])/g;
     const parts = text.split(tokenRegex);
@@ -128,13 +132,13 @@
         const span = document.createElement('span');
         span.className = 'c-hex';
         span.textContent = part;
-        pageScreenPreview.appendChild(span);
+        box.appendChild(span);
         continue;
       }
       const span = document.createElement('span');
       span.className = colorClass;
       span.textContent = part;
-      pageScreenPreview.appendChild(span);
+      box.appendChild(span);
     }
   }
 
@@ -144,6 +148,19 @@
 
   function updatePar() {
     const genFn = core.generateParAll || core.generatePar;
+    const extraPatches = [];
+    if (state.glossaryPairs.length > 0 && state.glossaryEdits.size > 0) {
+      for (const [key, val] of state.glossaryEdits.entries()) {
+        const [kind, idxStr] = key.split(':');
+        const gIdx = parseInt(idxStr, 10);
+        const pair = state.glossaryPairs.find((p) => p.idx === gIdx);
+        if (!pair) continue;
+        const target = kind === 'scr' ? pair.screen : pair.voice;
+        if (target && target.maxLen > 0) {
+          extraPatches.push({ off: target.off, addr: target.addr, maxLen: target.maxLen, val });
+        }
+      }
+    }
     const res = core.generateParAll
       ? core.generateParAll(
           state.origBytes,
@@ -151,7 +168,8 @@
           state.edits,
           state.introSlots,
           state.introEdits,
-          { enabled: chkForceVoice.checked, text: forceVoiceInput.value }
+          { enabled: chkForceVoice.checked, text: forceVoiceInput.value },
+          extraPatches
         )
       : genFn(
           state.origBytes,
@@ -161,13 +179,14 @@
         );
     parOutput.value = res.code;
     if (typeof renderParSplitButtons === 'function') renderParSplitButtons(res.code);
-    const totalEdits = state.edits.size + state.introEdits.size;
+    const totalEdits = state.edits.size + state.introEdits.size + state.glossaryEdits.size;
     if (res.warnings.length > 0) {
       statusText.textContent = `警告 (${res.lineCount}行): ${res.warnings[0]}`;
       statusText.className = 'status-text warn';
     } else if (res.lineCount > 0) {
       const introNote = state.introEdits.size > 0 ? ` / イントロ ${state.introEdits.size} 件` : '';
-      statusText.textContent = `生成完了: ${res.lineCount} 行（変更 ${totalEdits} 件${introNote}${chkForceVoice.checked ? ' + 固定ボイス' : ''}）`;
+      const glossNote = state.glossaryEdits.size > 0 ? ` / 用語解説 ${state.glossaryEdits.size} 件` : '';
+      statusText.textContent = `生成完了: ${res.lineCount} 行（変更 ${totalEdits} 件${introNote}${glossNote}${chkForceVoice.checked ? ' + 固定ボイス' : ''}）`;
       statusText.className = 'status-text ok';
     } else {
       statusText.textContent = state.parsed ? '編集するとここにPARコードが生成されます' : '準備完了';
@@ -322,6 +341,9 @@
     state.edits.clear();
     state.introSlots = core.findIntroSlots ? core.findIntroSlots(state.origBytes, state.parsed) : [];
     state.introEdits.clear();
+    state.glossaryPairs = core.findGlossaryPairs ? core.findGlossaryPairs(state.origBytes) : [];
+    state.glossaryEdits.clear();
+    state.selectedGlossaryIdx = -1;
     state.selectedPage = -1;
     state.selectedHeadIdx = -1;
     state.selectedAllIdx = -1;
@@ -346,6 +368,7 @@
     if (state.parsed.headIndices.length > 0) selectHead(state.parsed.headIndices[0]);
     if (state.parsed.entries.length > 0) selectAllEntry(0);
     if (typeof renderIntroSlots === 'function') renderIntroSlots();
+    if (typeof initGlossaryTab === 'function') initGlossaryTab();
     if (typeof updateChaosButtons === 'function') updateChaosButtons();
     updatePar();
   }
@@ -413,6 +436,10 @@
         if (btn.dataset.tab === 'tab-pages' && state.selectedPage >= 0) selectPage(state.selectedPage);
         if (btn.dataset.tab === 'tab-heads' && state.selectedHeadIdx >= 0) selectHead(state.selectedHeadIdx);
         if (btn.dataset.tab === 'tab-all' && state.selectedAllIdx >= 0) selectAllEntry(state.selectedAllIdx);
+        if (btn.dataset.tab === 'tab-glossary' && typeof renderGlossaryList === 'function') {
+          renderGlossaryList();
+          if (state.selectedGlossaryIdx >= 0) selectGlossaryPair(state.selectedGlossaryIdx);
+        }
       }
     });
   });
@@ -637,8 +664,13 @@
   btnResetAll.addEventListener('click', () => {
     state.edits.clear();
     state.introEdits.clear();
+    state.glossaryEdits.clear();
     chkForceVoice.checked = false;
     if (typeof renderIntroSlots === 'function') renderIntroSlots();
+    if (typeof renderGlossaryList === 'function') {
+      renderGlossaryList();
+      if (state.selectedGlossaryIdx >= 0) selectGlossaryPair(state.selectedGlossaryIdx);
+    }
     if (state.parsed) {
       if (state.selectedPage >= 0) selectPage(state.selectedPage);
       if (state.selectedHeadIdx >= 0) selectHead(state.selectedHeadIdx);
@@ -1180,6 +1212,355 @@
 
   updateVstylePreview();
   setChaosLevel(3);
+
+  // ==================== 用語解説（検索＆編集） ====================
+  const glossarySearchInput = document.getElementById('glossarySearchInput');
+  const btnGlossaryClearSearch = document.getElementById('btnGlossaryClearSearch');
+  const glossaryCountText = document.getElementById('glossaryCountText');
+  const glossaryQuickChips = document.querySelectorAll('#glossaryQuickChips .glossary-chip');
+  const glossaryList = document.getElementById('glossaryList');
+
+  const glossaryScreenAddr = document.getElementById('glossaryScreenAddr');
+  const glossaryScreenBytes = document.getElementById('glossaryScreenBytes');
+  const glossaryScreenInput = document.getElementById('glossaryScreenInput');
+  const glossaryScreenPreview = document.getElementById('glossaryScreenPreview');
+  const btnGlossaryChaosScreen = document.getElementById('btnGlossaryChaosScreen');
+
+  const glossaryVoiceAddr = document.getElementById('glossaryVoiceAddr');
+  const glossaryVoiceBytes = document.getElementById('glossaryVoiceBytes');
+  const glossaryVoicePresets = document.getElementById('glossaryVoicePresets');
+  const glossaryVoiceInput = document.getElementById('glossaryVoiceInput');
+  const btnGlossaryCopyToVoice = document.getElementById('btnGlossaryCopyToVoice');
+  const btnGlossaryConvertVoice = document.getElementById('btnGlossaryConvertVoice');
+  const btnGlossaryChaosVoice = document.getElementById('btnGlossaryChaosVoice');
+  const btnGlossaryResetOne = document.getElementById('btnGlossaryResetOne');
+
+  let glossaryFilterMode = ''; // '' | '__EDITED__'
+
+  // 漢字検索でもボイス側カタカナ用語に一発ヒットするエイリアス辞書
+  const GLOSSARY_ALIASES = {
+    '中火': 'チュービ',
+    '強火': 'ツヨビ',
+    '弱火': 'ヨワビ',
+    '細切り': 'ホソギリ',
+    '千切り': 'センギリ',
+    'みじん切り': 'ミジンギリ',
+    '乱切り': 'ランギリ',
+    '半月切り': 'ハンゲツギリ',
+    'いちょう切り': 'イチョウギリ',
+    '輪切り': 'ワギリ',
+    '斜め切り': 'ナナメギリ',
+    '薄切り': 'ウスギリ',
+    '角切り': 'カクギリ',
+    '拍子木切り': 'ヒョーシギギリ',
+    'ささがき': 'ササガキ',
+    '面取り': 'メントリ',
+    '下ゆで': 'シタユデ',
+    '湯通し': 'ユドーシ',
+    '湯むき': 'ユムキ',
+    '水切り': 'ミズキリ',
+    '塩もみ': 'シオモミ',
+    '落としぶた': 'オトシブタ',
+    'ひと煮立ち': 'ヒトニタチ',
+    '予熱': 'ヨネツ',
+    '解凍': 'カイトー',
+    '灰汁': 'アク',
+    '出汁': 'ダシ',
+    '天盛り': 'テンモリ',
+    '霜降り': 'シモフリ',
+    '下味': 'シタアジ',
+    'とろみ': 'トロミ',
+  };
+
+  if (glossaryVoicePresets && glossaryVoiceInput) {
+    VOICE_PRESETS.forEach(([label, tag]) => {
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.textContent = label;
+      btn.title = tag;
+      btn.addEventListener('click', () => insertAtCursor(glossaryVoiceInput, tag));
+      glossaryVoicePresets.appendChild(btn);
+    });
+  }
+
+  function getGlossaryScreenText(pair) {
+    const key = `scr:${pair.idx}`;
+    return state.glossaryEdits.has(key) ? state.glossaryEdits.get(key) : (pair.screen ? pair.screen.origText : '');
+  }
+
+  function getGlossaryVoiceText(pair) {
+    const key = `voi:${pair.idx}`;
+    return state.glossaryEdits.has(key) ? state.glossaryEdits.get(key) : (pair.voice ? pair.voice.origText : '');
+  }
+
+  function setGlossaryEdit(kind, pair, value) {
+    const target = kind === 'scr' ? pair.screen : pair.voice;
+    if (!target) return;
+    const key = `${kind}:${pair.idx}`;
+    if (value === target.origText) {
+      state.glossaryEdits.delete(key);
+    } else {
+      state.glossaryEdits.set(key, value);
+    }
+    // 「イントロ・共通」タブの同じアドレス（例：中火解説）があれば重複しないようクリアして同期
+    if (state.introSlots && state.introSlots.length > 0) {
+      for (const slot of state.introSlots) {
+        if (slot.addr === target.addr) {
+          state.introEdits.delete(slot.id);
+        }
+      }
+    }
+  }
+
+  function toKataSimple(s) {
+    let out = '';
+    for (const ch of s) {
+      const c = ch.charCodeAt(0);
+      out += (c >= 0x3041 && c <= 0x3096) ? String.fromCharCode(c + 0x60) : ch;
+    }
+    return out;
+  }
+
+  function matchesGlossaryPair(pair, rawQuery) {
+    const edited = state.glossaryEdits.has(`scr:${pair.idx}`) || state.glossaryEdits.has(`voi:${pair.idx}`);
+    if (glossaryFilterMode === '__EDITED__' && !edited) return false;
+
+    const q = (rawQuery || '').trim();
+    if (!q) return true;
+
+    // #82 や 82 でのインデックス検索
+    const numMatch = q.match(/^#?(d+)$/);
+    if (numMatch && pair.idx === parseInt(numMatch[1], 10)) return true;
+
+    const qLower = q.toLowerCase();
+    const qKata = toKataSimple(q).replace(/ー/g, '');
+    const aliasKata = GLOSSARY_ALIASES[q] ? GLOSSARY_ALIASES[q].replace(/ー/g, '') : '';
+
+    const scrNow = getGlossaryScreenText(pair);
+    const voiNow = getGlossaryVoiceText(pair);
+    const titleNorm = (pair.title || '').replace(/ー/g, '');
+    const voiceNorm = (pair.searchVoiceNorm || '').replace(/ー/g, '');
+
+    if (scrNow.toLowerCase().includes(qLower)) return true;
+    if (voiNow.toLowerCase().includes(qLower)) return true;
+    if (titleNorm.includes(qKata) || voiceNorm.includes(qKata)) return true;
+    if (aliasKata && (titleNorm.includes(aliasKata) || voiceNorm.includes(aliasKata))) return true;
+    return false;
+  }
+
+  function renderGlossaryList() {
+    if (!glossaryList) return;
+    glossaryList.innerHTML = '';
+    if (!state.glossaryPairs || state.glossaryPairs.length === 0) {
+      glossaryList.innerHTML = '<div class="empty-hint">このダンプからは用語解説ブロックが見つかりませんでした</div>';
+      if (glossaryCountText) glossaryCountText.textContent = '0 件';
+      return;
+    }
+
+    const q = glossarySearchInput ? glossarySearchInput.value : '';
+    const filtered = state.glossaryPairs.filter((p) => matchesGlossaryPair(p, q));
+    if (glossaryCountText) {
+      glossaryCountText.textContent = `${filtered.length} / ${state.glossaryPairs.length} 件`;
+    }
+
+    if (filtered.length === 0) {
+      glossaryList.innerHTML = '<div class="empty-hint">一致する用語解説がありません</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    filtered.forEach((pair) => {
+      const edited = state.glossaryEdits.has(`scr:${pair.idx}`) || state.glossaryEdits.has(`voi:${pair.idx}`);
+      const preview = stripTagsForPreview(getGlossaryScreenText(pair)) || '(空)';
+      const btn = document.createElement('button');
+      btn.className = 'list-item' + (state.selectedGlossaryIdx === pair.idx ? ' selected' : '');
+      btn.innerHTML = `<span class="preview-text">${edited ? '<span class="edited-dot">★</span>' : ''}#${pair.idx} [${escapeHtml(pair.title)}] ${escapeHtml(preview)}</span>`;
+      btn.addEventListener('click', () => selectGlossaryPair(pair.idx));
+      frag.appendChild(btn);
+    });
+    glossaryList.appendChild(frag);
+  }
+
+  function selectGlossaryPair(gIdx) {
+    const pair = state.glossaryPairs.find((p) => p.idx === gIdx);
+    if (!pair) return;
+    state.selectedGlossaryIdx = gIdx;
+
+    if (pair.screen && pair.screen.maxLen > 0) {
+      const sTxt = getGlossaryScreenText(pair);
+      glossaryScreenAddr.textContent = `[#${pair.idx} / ${fmtAddr(pair.screen.addr)}]`;
+      glossaryScreenInput.disabled = false;
+      glossaryScreenInput.value = sTxt;
+      btnGlossaryChaosScreen.disabled = false;
+      updateByteMeter(glossaryScreenBytes, sTxt, pair.screen.maxLen);
+      renderDsPreview(sTxt, glossaryScreenPreview);
+    } else {
+      glossaryScreenAddr.textContent = '';
+      glossaryScreenInput.disabled = true;
+      glossaryScreenInput.value = '';
+      btnGlossaryChaosScreen.disabled = true;
+      glossaryScreenBytes.textContent = '0 / 0 B';
+      glossaryScreenPreview.innerHTML = '';
+    }
+
+    if (pair.voice && pair.voice.maxLen > 0) {
+      const vTxt = getGlossaryVoiceText(pair);
+      glossaryVoiceAddr.textContent = `[#${pair.idx} / ${fmtAddr(pair.voice.addr)}]`;
+      glossaryVoiceInput.disabled = false;
+      glossaryVoiceInput.value = vTxt;
+      btnGlossaryCopyToVoice.disabled = false;
+      btnGlossaryConvertVoice.disabled = false;
+      btnGlossaryChaosVoice.disabled = false;
+      updateByteMeter(glossaryVoiceBytes, vTxt, pair.voice.maxLen);
+    } else {
+      glossaryVoiceAddr.textContent = '';
+      glossaryVoiceInput.disabled = true;
+      glossaryVoiceInput.value = '';
+      btnGlossaryCopyToVoice.disabled = true;
+      btnGlossaryConvertVoice.disabled = true;
+      btnGlossaryChaosVoice.disabled = true;
+      glossaryVoiceBytes.textContent = '0 / 0 B';
+    }
+
+    btnGlossaryResetOne.disabled = false;
+    renderGlossaryList();
+  }
+
+  function initGlossaryTab() {
+    const hasGlossary = state.glossaryPairs && state.glossaryPairs.length > 0;
+    if (glossarySearchInput) {
+      glossarySearchInput.disabled = !hasGlossary;
+      glossarySearchInput.value = '';
+    }
+    if (btnGlossaryClearSearch) btnGlossaryClearSearch.disabled = !hasGlossary;
+    glossaryFilterMode = '';
+    glossaryQuickChips.forEach((c) => c.classList.toggle('active', c.dataset.q === ''));
+    renderGlossaryList();
+    if (hasGlossary) {
+      // 初期選択は馴染みのある「中火」(#82) があればそこ、なければ先頭
+      const chubi = state.glossaryPairs.find((p) => p.title === 'チュービ');
+      selectGlossaryPair(chubi ? chubi.idx : state.glossaryPairs[0].idx);
+    } else {
+      glossaryScreenInput.disabled = true;
+      glossaryVoiceInput.disabled = true;
+      btnGlossaryResetOne.disabled = true;
+    }
+  }
+
+  if (glossarySearchInput) {
+    glossarySearchInput.addEventListener('input', () => {
+      glossaryFilterMode = '';
+      glossaryQuickChips.forEach((c) => c.classList.toggle('active', c.dataset.q === glossarySearchInput.value.trim()));
+      renderGlossaryList();
+    });
+  }
+
+  if (btnGlossaryClearSearch) {
+    btnGlossaryClearSearch.addEventListener('click', () => {
+      glossarySearchInput.value = '';
+      glossaryFilterMode = '';
+      glossaryQuickChips.forEach((c) => c.classList.toggle('active', c.dataset.q === ''));
+      renderGlossaryList();
+    });
+  }
+
+  glossaryQuickChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (!state.glossaryPairs || state.glossaryPairs.length === 0) return;
+      const q = chip.dataset.q || '';
+      if (q === '__EDITED__') {
+        glossaryFilterMode = '__EDITED__';
+        glossarySearchInput.value = '';
+      } else {
+        glossaryFilterMode = '';
+        glossarySearchInput.value = q;
+      }
+      glossaryQuickChips.forEach((c) => c.classList.toggle('active', c === chip));
+      renderGlossaryList();
+      // ヒットした先頭を自動選択
+      const firstHit = state.glossaryPairs.find((p) => matchesGlossaryPair(p, glossarySearchInput.value));
+      if (firstHit) selectGlossaryPair(firstHit.idx);
+    });
+  });
+
+  if (glossaryScreenInput) {
+    glossaryScreenInput.addEventListener('input', () => {
+      const pair = state.glossaryPairs.find((p) => p.idx === state.selectedGlossaryIdx);
+      if (!pair || !pair.screen) return;
+      setGlossaryEdit('scr', pair, glossaryScreenInput.value);
+      updateByteMeter(glossaryScreenBytes, glossaryScreenInput.value, pair.screen.maxLen);
+      renderDsPreview(glossaryScreenInput.value, glossaryScreenPreview);
+      renderGlossaryList();
+      updatePar();
+    });
+  }
+
+  if (glossaryVoiceInput) {
+    glossaryVoiceInput.addEventListener('input', () => {
+      const pair = state.glossaryPairs.find((p) => p.idx === state.selectedGlossaryIdx);
+      if (!pair || !pair.voice) return;
+      setGlossaryEdit('voi', pair, glossaryVoiceInput.value);
+      updateByteMeter(glossaryVoiceBytes, glossaryVoiceInput.value, pair.voice.maxLen);
+      renderGlossaryList();
+      updatePar();
+    });
+  }
+
+  if (btnGlossaryCopyToVoice) {
+    btnGlossaryCopyToVoice.addEventListener('click', () => {
+      runKatakanaConvert(glossaryScreenInput.value, glossaryVoiceInput, btnGlossaryCopyToVoice);
+    });
+  }
+
+  if (btnGlossaryConvertVoice) {
+    btnGlossaryConvertVoice.addEventListener('click', () => {
+      runKatakanaConvert(glossaryVoiceInput.value, glossaryVoiceInput, btnGlossaryConvertVoice);
+    });
+  }
+
+  if (btnGlossaryChaosScreen) {
+    btnGlossaryChaosScreen.addEventListener('click', () => {
+      const pair = state.glossaryPairs.find((p) => p.idx === state.selectedGlossaryIdx);
+      if (!pair || !pair.screen) return;
+      const lv = parseInt(chaosLevelRange.value, 10) || 3;
+      glossaryScreenInput.value = core.corruptScreenText(pair.screen.origText, pair.screen.maxLen, {
+        level: lv,
+        allowColor: chkChaosColor ? chkChaosColor.checked : true,
+        allowSjisGlitch: chkChaosSjis ? chkChaosSjis.checked : true,
+        singleLine: false,
+      });
+      glossaryScreenInput.dispatchEvent(new Event('input'));
+    });
+  }
+
+  if (btnGlossaryChaosVoice) {
+    btnGlossaryChaosVoice.addEventListener('click', () => {
+      const pair = state.glossaryPairs.find((p) => p.idx === state.selectedGlossaryIdx);
+      if (!pair || !pair.voice) return;
+      const lv = parseInt(chaosLevelRange.value, 10) || 3;
+      const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
+        ? core.corruptVoiceWithPreset
+        : core.corruptVoiceText;
+      glossaryVoiceInput.value = fn(pair.voice.origText, pair.voice.maxLen, {
+        level: lv,
+        presetId: selectedVoicePreset,
+        allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
+        allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      });
+      glossaryVoiceInput.dispatchEvent(new Event('input'));
+    });
+  }
+
+  if (btnGlossaryResetOne) {
+    btnGlossaryResetOne.addEventListener('click', () => {
+      const pair = state.glossaryPairs.find((p) => p.idx === state.selectedGlossaryIdx);
+      if (!pair) return;
+      state.glossaryEdits.delete(`scr:${pair.idx}`);
+      state.glossaryEdits.delete(`voi:${pair.idx}`);
+      selectGlossaryPair(pair.idx);
+      updatePar();
+    });
+  }
 
   // ページ表示時に漢字辞書をバックグラウンドで事前読み込み
   if (core.preloadTokenizer) { setTimeout(() => core.preloadTokenizer(), 300); }

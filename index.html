@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DSお料理ナビ PAR テキスト＆音声エディタ</title>
-  <link rel="stylesheet" href="style.css?v=0.6.3" />
+  <link rel="stylesheet" href="style.css?v=0.6.4" />
 </head>
 <body>
   <div class="container">
     <header>
       <h1>DSお料理ナビ PAR テキスト＆音声エディタ</h1>
       <div class="header-badges">
-        <span id="appVersionBadge" class="badge-version">v0.6.3 (2026-12-13)</span>
+        <span id="appVersionBadge" class="badge-version">v0.6.4 (2026-12-13)</span>
         <span class="badge-local">ブラウザ内ローカル処理（ファイル送信なし）</span>
       </div>
     </header>
@@ -32,7 +32,8 @@
       <button class="tab-btn active" data-tab="tab-pages">ページ編集（画面＆個別音声）</button>
       <button class="tab-btn" data-tab="tab-heads">見出し編集</button>
       <button class="tab-btn" data-tab="tab-all">全エントリ一覧</button>
-      <button class="tab-btn" data-tab="tab-intro">イントロ・共通・解説</button>
+      <button class="tab-btn" data-tab="tab-intro">イントロ・共通</button>
+      <button class="tab-btn" data-tab="tab-glossary">用語解説（検索＆編集）</button>
       <button class="tab-btn" data-tab="tab-vstyle">全体ボイス特徴（一括適用）</button>
       <button class="tab-btn" data-tab="tab-force">全ページ固定ボイス（単体動作可）</button>
       <button class="tab-btn" data-tab="tab-chaos">崩壊モード（チートバグ）</button>
@@ -144,6 +145,69 @@
         </div>
         <div id="introSlotList" class="field-group">
           <div class="empty-hint">RAMダンプを読み込むと、開始かけ声・料理名・手順案内・用意確認・下ごしらえ終了・ありがとうございました・中火の解説（文字＆ボイス）が自動検出されます</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- タブ: 用語解説（検索＆編集） -->
+    <section id="tab-glossary" class="tab-panel">
+      <div class="glossary-search-bar">
+        <div class="glossary-search-row">
+          <input type="text" id="glossarySearchInput" placeholder="用語名・説明文・カタカナ・番号で検索（例: 細切り / 強火 / 中火 / 弱火 / みじん切り / #82）" disabled />
+          <button id="btnGlossaryClearSearch" class="sm" disabled>クリア</button>
+          <span id="glossaryCountText" class="status-text">0 件</span>
+        </div>
+        <div class="toolbar" id="glossaryQuickChips">
+          <button class="sm glossary-chip active" data-q="">すべて</button>
+          <button class="sm glossary-chip" data-q="__EDITED__">編集済みのみ</button>
+          <button class="sm glossary-chip" data-q="中火">中火</button>
+          <button class="sm glossary-chip" data-q="強火">強火</button>
+          <button class="sm glossary-chip" data-q="弱火">弱火</button>
+          <button class="sm glossary-chip" data-q="細切り">細切り</button>
+          <button class="sm glossary-chip" data-q="千切り">千切り</button>
+          <button class="sm glossary-chip" data-q="みじん切り">みじん切り</button>
+          <button class="sm glossary-chip" data-q="しんなり">しんなり</button>
+          <button class="sm glossary-chip" data-q="ひと煮立ち">ひと煮立ち</button>
+          <button class="sm glossary-chip" data-q="予熱">予熱</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div id="glossaryList" class="list-pane">
+          <div class="empty-hint">RAMダンプを読み込むと全379件の用語解説（画面テキスト＆ボイス）が検索・編集できます</div>
+        </div>
+        <div class="editor-pane">
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">用語解説（画面テキスト） <span id="glossaryScreenAddr" class="addr-tag"></span></span>
+              <span id="glossaryScreenBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <div class="toolbar">
+              <button class="sm tag-red" data-insert="[赤]" data-target="glossaryScreenInput">[赤]</button>
+              <button class="sm tag-blue" data-insert="[青]" data-target="glossaryScreenInput">[青]</button>
+              <button class="sm tag-black" data-insert="[黒]" data-target="glossaryScreenInput">[黒]</button>
+              <button id="btnGlossaryChaosScreen" class="sm danger" disabled>この解説文を崩す</button>
+            </div>
+            <textarea id="glossaryScreenInput" rows="4" placeholder="Enterで改行 / [赤][青][黒]で文字色切替" disabled></textarea>
+            <div id="glossaryScreenPreview" class="ds-preview"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">用語解説（ボイス） <span id="glossaryVoiceAddr" class="addr-tag"></span></span>
+              <span id="glossaryVoiceBytes" class="byte-meter">0 / 0 B</span>
+            </div>
+            <div class="toolbar" id="glossaryVoicePresets"></div>
+            <textarea id="glossaryVoiceInput" rows="4" placeholder="全角カタカナ推奨 / 音声タグ可" disabled></textarea>
+            <div class="toolbar" style="justify-content: space-between;">
+              <div class="toolbar">
+                <button id="btnGlossaryCopyToVoice" class="sm" disabled>解説文をカタカナにしてボイスへコピー</button>
+                <button id="btnGlossaryConvertVoice" class="sm" disabled>入力中のボイスをカタカナ化</button>
+                <button id="btnGlossaryChaosVoice" class="sm danger" disabled>このボイスを崩す</button>
+              </div>
+              <button id="btnGlossaryResetOne" class="sm" disabled>この解説を元に戻す</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -351,7 +415,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
-  <script src="core.js?v=0.6.3"></script>
-  <script src="app.js?v=0.6.3"></script>
+  <script src="core.js?v=0.6.4"></script>
+  <script src="app.js?v=0.6.4"></script>
 </body>
 </html>
