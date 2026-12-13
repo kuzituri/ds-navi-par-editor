@@ -609,6 +609,32 @@
       }
     }
 
+    if (directEngineOpts && typeof directEngineOpts === 'object') {
+      const engLines = [];
+      // #06 ピッチ倍率 上限解除パッチ (0202BDD8 EA000004)
+      if (directEngineOpts.unlockPit06) {
+        engLines.push('0202BDD8 EA000004');
+      }
+      // #03 速さ直接書き換え (123D082A 0000xxxx / 16-bit)
+      if (directEngineOpts.useSpd03 && typeof directEngineOpts.spd03Val === 'number' && !isNaN(directEngineOpts.spd03Val)) {
+        const v16 = Math.max(0, Math.min(0xFFFF, Math.round(directEngineOpts.spd03Val))) & 0xFFFF;
+        engLines.push(`123D082A ${v16.toString(16).toUpperCase().padStart(8, '0')}`);
+      }
+      // #04 基準ピッチ直接書き換え (123D0822 0000xxxx / 16-bit)
+      if (directEngineOpts.usePit04 && typeof directEngineOpts.pit04Val === 'number' && !isNaN(directEngineOpts.pit04Val)) {
+        const v16 = Math.max(0, Math.min(0xFFFF, Math.round(directEngineOpts.pit04Val))) & 0xFFFF;
+        engLines.push(`123D0822 ${v16.toString(16).toUpperCase().padStart(8, '0')}`);
+      }
+      // #06 ピッチ倍率 呼び出し枠3 (220C0C18 00000006 / 020C0C20 000000yy)
+      if (directEngineOpts.usePit06 && typeof directEngineOpts.pit06Val === 'number' && !isNaN(directEngineOpts.pit06Val)) {
+        const v8 = Math.max(0, Math.min(0xFF, Math.round(directEngineOpts.pit06Val))) & 0xFF;
+        engLines.push('220C0C18 00000006');
+        engLines.push(`020C0C20 ${v8.toString(16).toUpperCase().padStart(8, '0')}`);
+      }
+      if (engLines.length > 0) {
+        lines.unshift(...engLines);
+      }
+    }
     return {
       code: lines.join('\n'),
       lineCount: lines.length,
@@ -1813,7 +1839,7 @@
     return edits;
   }
 
-  function generateParAll(origBytes, entries, editsMap, introSlots, introEditsMap, forceVoiceOpts, extraPatches) {
+  function generateParAll(origBytes, entries, editsMap, introSlots, introEditsMap, forceVoiceOpts, extraPatches, directEngineOpts) {
     const lines = [];
     const warnings = [];
     const hasMainEdits = !!(origBytes && entries && editsMap && editsMap.size > 0);
@@ -1993,7 +2019,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.7.0';
+  const APP_VERSION = 'v0.7.1';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
