@@ -739,7 +739,7 @@
       if (blk.infEntries < 300) continue;
       const p = parseBmgBlock(buf, blk.bmgOff);
       if (!chubiScreen) {
-        const hitS = p.entries.find((e) => e.origText.includes('炎がなべ底に') && e.origText.includes('火力'));
+        const hitS = p.entries.find((e) => e.origText.includes('炎がなべ底に') && e.origText.includes('あたるくらいの'));
         if (hitS) chubiScreen = hitS;
       }
       if (!chubiVoice) {
