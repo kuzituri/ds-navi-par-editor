@@ -933,7 +933,9 @@
   }
 
   function sanitizeScreenText(text, maxLen, singleLine, requiredHexTags) {
-    let s = trimEditorTextToMaxBytes(text || '', maxLen);
+    const smallKanaNorm = { 'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ' };
+    let s = (text || '').replace(/[ぁぃぅぇぉァィゥェォ]/g, (c) => smallKanaNorm[c] || c);
+    s = trimEditorTextToMaxBytes(s, maxLen);
     if (singleLine) {
       s = s.replace(/\[赤\]|\[青\]|\[黒\]|\n/g, '');
     } else {
