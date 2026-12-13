@@ -29,6 +29,7 @@
       <button class="tab-btn active" data-tab="tab-pages">ページ編集（画面＆個別音声）</button>
       <button class="tab-btn" data-tab="tab-heads">見出し編集</button>
       <button class="tab-btn" data-tab="tab-all">全エントリ一覧</button>
+      <button class="tab-btn" data-tab="tab-intro">開始イントロボイス</button>
       <button class="tab-btn" data-tab="tab-vstyle">全体ボイス特徴（一括適用）</button>
       <button class="tab-btn" data-tab="tab-force">全ページ固定ボイス（単体動作可）</button>
       <button class="tab-btn" data-tab="tab-chaos">崩壊モード（チートバグ）</button>
@@ -128,6 +129,22 @@
       </div>
     </section>
 
+    <!-- タブ: 開始イントロボイス -->
+    <section id="tab-intro" class="tab-panel">
+      <div class="editor-pane">
+        <div class="field-header">
+          <span class="field-label">料理開始時のイントロボイス（RAM内の複数コピーを自動同期）</span>
+          <div class="toolbar">
+            <button id="btnIntroChaosAll" class="sm danger" disabled>イントロをまとめて崩壊</button>
+            <button id="btnIntroResetAll" class="sm" disabled>イントロをすべて元に戻す</button>
+          </div>
+        </div>
+        <div id="introSlotList" class="field-group">
+          <div class="empty-hint">RAMダンプを読み込むと、開始かけ声・料理名読み上げ・手順案内・用意確認の4箇所が自動検出されます</div>
+        </div>
+      </div>
+    </section>
+
     <!-- タブ: 全体ボイス特徴（一括適用） -->
     <section id="tab-vstyle" class="tab-panel">
       <div class="editor-pane">
@@ -207,6 +224,7 @@
         <div class="toolbar">
           <button id="btnVstyleAll" class="primary" disabled>全ページ（1/20〜20/20）の音声に一括適用</button>
           <button id="btnVstylePage" disabled>選択中のページだけ適用</button>
+          <button id="btnVstyleIntro" disabled>開始イントロボイスにも適用</button>
           <button id="btnVstyleForce">固定ボイスにも適用</button>
           <button id="btnVstyleStripAll" disabled>全ページの先頭音声タグを除去</button>
         </div>
@@ -263,6 +281,7 @@
             <button class="sm preset-btn" data-preset="roulette">話者ルーレット</button>
             <button class="sm preset-btn" data-preset="stutter">レコード飛び（吃り）</button>
             <button class="sm preset-btn" data-preset="pitch_hell">イントネーション地獄</button>
+            <button class="sm preset-btn" data-preset="speed_chaos">スピード乱高下</button>
           </div>
           <div id="chaosVoicePresetDesc" class="level-desc">崩壊度レベルに応じてランダムに音節・アクセント・話者・エフェクトを崩します</div>
         </div>
@@ -274,6 +293,7 @@
             <label class="checkbox-row"><input type="checkbox" id="chkChaosSubHead" checked /><span>細かい手順（小見出し）</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosHead" checked /><span>大見出し・手順タイトル</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosVoice" checked /><span>個別音声（1/20〜20/20）</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosIntro" checked /><span>開始イントロボイス（かけ声・料理名等）</span></label>
           </div>
 
           <div class="chaos-card">
@@ -281,6 +301,7 @@
             <label class="checkbox-row"><input type="checkbox" id="chkChaosColor" checked /><span>色タグ（[赤][青][黒]）を乱入</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosSjis" checked /><span>Shift-JIS ズレ文字化けを混ぜる</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosVoiceTags" checked /><span>話者・エフェクトタグ（宇宙人/巨人/ロボ/エコー等）を乱入</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chkChaosSpeed" checked /><span>音声スピードをランダム変化（&lt;\Hsp=0&gt;〜&lt;\Hsp=3&gt;）</span></label>
             <label class="checkbox-row"><input type="checkbox" id="chkChaosCross" checked /><span>他ページの文字・フレーズを混ぜる</span></label>
           </div>
         </div>

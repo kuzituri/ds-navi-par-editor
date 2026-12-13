@@ -9,6 +9,8 @@
     blocks: [],
     parsed: null,
     edits: new Map(),
+    introSlots: [],
+    introEdits: new Map(),
     selectedPage: -1,
     selectedHeadIdx: -1,
     selectedAllIdx: -1,
@@ -133,18 +135,30 @@
   }
 
   function updatePar() {
-    const res = core.generatePar(
-      state.origBytes,
-      state.parsed ? state.parsed.entries : null,
-      state.edits,
-      { enabled: chkForceVoice.checked, text: forceVoiceInput.value }
-    );
+    const genFn = core.generateParAll || core.generatePar;
+    const res = core.generateParAll
+      ? core.generateParAll(
+          state.origBytes,
+          state.parsed ? state.parsed.entries : null,
+          state.edits,
+          state.introSlots,
+          state.introEdits,
+          { enabled: chkForceVoice.checked, text: forceVoiceInput.value }
+        )
+      : genFn(
+          state.origBytes,
+          state.parsed ? state.parsed.entries : null,
+          state.edits,
+          { enabled: chkForceVoice.checked, text: forceVoiceInput.value }
+        );
     parOutput.value = res.code;
+    const totalEdits = state.edits.size + state.introEdits.size;
     if (res.warnings.length > 0) {
       statusText.textContent = `警告 (${res.lineCount}行): ${res.warnings[0]}`;
       statusText.className = 'status-text warn';
     } else if (res.lineCount > 0) {
-      statusText.textContent = `生成完了: ${res.lineCount} 行（変更 ${state.edits.size} 件${chkForceVoice.checked ? ' + 固定ボイス' : ''}）`;
+      const introNote = state.introEdits.size > 0 ? ` / イントロ ${state.introEdits.size} 件` : '';
+      statusText.textContent = `生成完了: ${res.lineCount} 行（変更 ${totalEdits} 件${introNote}${chkForceVoice.checked ? ' + 固定ボイス' : ''}）`;
       statusText.className = 'status-text ok';
     } else {
       statusText.textContent = state.parsed ? '編集するとここにPARコードが生成されます' : '準備完了';
@@ -297,6 +311,8 @@
   function loadBlock(bmgOff) {
     state.parsed = core.parseBmgBlock(state.origBytes, bmgOff);
     state.edits.clear();
+    state.introSlots = core.findIntroSlots ? core.findIntroSlots(state.origBytes, state.parsed) : [];
+    state.introEdits.clear();
     state.selectedPage = -1;
     state.selectedHeadIdx = -1;
     state.selectedAllIdx = -1;
@@ -320,6 +336,7 @@
     }
     if (state.parsed.headIndices.length > 0) selectHead(state.parsed.headIndices[0]);
     if (state.parsed.entries.length > 0) selectAllEntry(0);
+    if (typeof renderIntroSlots === 'function') renderIntroSlots();
     if (typeof updateChaosButtons === 'function') updateChaosButtons();
     updatePar();
   }
@@ -542,7 +559,9 @@
 
   btnResetAll.addEventListener('click', () => {
     state.edits.clear();
+    state.introEdits.clear();
     chkForceVoice.checked = false;
+    if (typeof renderIntroSlots === 'function') renderIntroSlots();
     if (state.parsed) {
       if (state.selectedPage >= 0) selectPage(state.selectedPage);
       if (state.selectedHeadIdx >= 0) selectHead(state.selectedHeadIdx);
@@ -570,9 +589,11 @@
   const chkChaosSubHead = document.getElementById('chkChaosSubHead');
   const chkChaosHead = document.getElementById('chkChaosHead');
   const chkChaosVoice = document.getElementById('chkChaosVoice');
+  const chkChaosIntro = document.getElementById('chkChaosIntro');
   const chkChaosColor = document.getElementById('chkChaosColor');
   const chkChaosSjis = document.getElementById('chkChaosSjis');
   const chkChaosVoiceTags = document.getElementById('chkChaosVoiceTags');
+  const chkChaosSpeed = document.getElementById('chkChaosSpeed');
   const chkChaosCross = document.getElementById('chkChaosCross');
 
   const chaosSeedInput = document.getElementById('chaosSeedInput');
@@ -612,10 +633,16 @@
     btnChaosAll.disabled = !hasPages;
     if (btnChaosVoiceOnly) btnChaosVoiceOnly.disabled = !hasPages;
     btnChaosPage.disabled = !hasPages;
+    const hasIntro = state.introSlots && state.introSlots.length > 0;
     if (typeof btnVstyleAll !== 'undefined' && btnVstyleAll) {
       btnVstyleAll.disabled = !hasPages;
       btnVstylePage.disabled = !hasPages;
       btnVstyleStripAll.disabled = !hasPages;
+      if (btnVstyleIntro) btnVstyleIntro.disabled = !hasIntro;
+    }
+    if (typeof btnIntroChaosAll !== 'undefined' && btnIntroChaosAll) {
+      btnIntroChaosAll.disabled = !hasIntro;
+      btnIntroResetAll.disabled = !hasIntro;
     }
   }
 
@@ -653,6 +680,7 @@
       allowColor: chkChaosColor.checked,
       allowSjisGlitch: chkChaosSjis.checked,
       allowVoiceTags: chkChaosVoiceTags.checked,
+      allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
       allowCrossMix: chkChaosCross.checked,
     });
 
@@ -661,6 +689,11 @@
     }
     for (const [idx, val] of generated.entries()) {
       setEdit(idx, val);
+    }
+
+    // イントロボイスも対象なら崩壊させる
+    if (onlyPageIdx < 0 && chkChaosIntro && chkChaosIntro.checked && state.introSlots.length > 0) {
+      corruptIntroSlots(level, seed);
     }
 
     if (state.selectedPage >= 0) selectPage(state.selectedPage);
@@ -717,6 +750,7 @@
         level,
         presetId: selectedVoicePreset,
         allowVoiceTags: chkChaosVoiceTags.checked,
+        allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
       });
       forceVoiceInput.value = corrupted;
       chkForceVoice.checked = true;
@@ -756,6 +790,7 @@
   const vstyleTagPreview = document.getElementById('vstyleTagPreview');
   const btnVstyleAll = document.getElementById('btnVstyleAll');
   const btnVstylePage = document.getElementById('btnVstylePage');
+  const btnVstyleIntro = document.getElementById('btnVstyleIntro');
   const btnVstyleForce = document.getElementById('btnVstyleForce');
   const btnVstyleStripAll = document.getElementById('btnVstyleStripAll');
 
@@ -859,6 +894,192 @@
     statusText.textContent = '固定ボイスに音声特徴を適用しました！';
     statusText.className = 'status-text ok';
   });
+
+  if (btnVstyleIntro) {
+    btnVstyleIntro.addEventListener('click', () => {
+      if (!state.introSlots || state.introSlots.length === 0) return;
+      const opts = getVstyleOptions();
+      state.introSlots.forEach((slot) => {
+        const base = (!opts.useOriginal && state.introEdits.has(slot.id))
+          ? state.introEdits.get(slot.id)
+          : slot.origText;
+        const nextVal = core.applyVoiceStyleToText(base, slot.maxLen, opts);
+        setIntroEdit(slot.id, nextVal);
+      });
+      renderIntroSlots();
+      updatePar();
+      statusText.textContent = `開始イントロボイス（${state.introSlots.length}箇所）に音声特徴を適用しました！`;
+      statusText.className = 'status-text ok';
+    });
+  }
+
+  // ==================== 開始イントロボイス編集 ====================
+  const introSlotList = document.getElementById('introSlotList');
+  const btnIntroChaosAll = document.getElementById('btnIntroChaosAll');
+  const btnIntroResetAll = document.getElementById('btnIntroResetAll');
+
+  function getIntroText(slot) {
+    return state.introEdits.has(slot.id) ? state.introEdits.get(slot.id) : slot.origText;
+  }
+
+  function setIntroEdit(slotId, value) {
+    const slot = state.introSlots.find((s) => s.id === slotId);
+    if (!slot) return;
+    if (value === slot.origText) {
+      state.introEdits.delete(slotId);
+    } else {
+      state.introEdits.set(slotId, value);
+    }
+    // 料理名読み上げ (mainEntryIdx=0) の場合はメインエディタ側とも同期
+    if (typeof slot.mainEntryIdx === 'number' && state.parsed && state.parsed.entries[slot.mainEntryIdx]) {
+      setEdit(slot.mainEntryIdx, value);
+    }
+  }
+
+  function corruptIntroSlots(level, seed) {
+    const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
+      ? core.corruptVoiceWithPreset
+      : core.corruptVoiceText;
+    state.introSlots.forEach((slot, idx) => {
+      const corrupted = fn(slot.origText, slot.maxLen, {
+        level,
+        presetId: selectedVoicePreset,
+        allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
+        allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+      });
+      setIntroEdit(slot.id, corrupted);
+    });
+    renderIntroSlots();
+  }
+
+  function renderIntroSlots() {
+    if (!introSlotList) return;
+    introSlotList.innerHTML = '';
+    if (!state.introSlots || state.introSlots.length === 0) {
+      introSlotList.innerHTML = '<div class="empty-hint">このダンプからはイントロボイスが見つかりませんでした</div>';
+      return;
+    }
+
+    state.introSlots.forEach((slot) => {
+      const card = document.createElement('div');
+      card.className = 'chaos-card';
+
+      const curVal = getIntroText(slot);
+      const header = document.createElement('div');
+      header.className = 'field-header';
+      const title = document.createElement('span');
+      title.className = 'field-label';
+      title.innerHTML = `${escapeHtml(slot.label)} <span class="addr-tag">[${fmtAddr(slot.addr)}]</span>`;
+      const meter = document.createElement('span');
+      meter.className = 'byte-meter';
+      updateByteMeter(meter, curVal, slot.maxLen);
+      header.appendChild(title);
+      header.appendChild(meter);
+
+      const note = document.createElement('div');
+      note.className = 'level-desc';
+      note.textContent = slot.note || '';
+
+      const presetBar = document.createElement('div');
+      presetBar.className = 'toolbar';
+
+      const ta = document.createElement('textarea');
+      ta.rows = 2;
+      ta.value = curVal;
+
+      VOICE_PRESETS.forEach(([label, tag]) => {
+        const b = document.createElement('button');
+        b.className = 'sm';
+        b.textContent = label;
+        b.title = tag;
+        b.addEventListener('click', () => insertAtCursor(ta, tag));
+        presetBar.appendChild(b);
+      });
+
+      ta.addEventListener('input', () => {
+        setIntroEdit(slot.id, ta.value);
+        updateByteMeter(meter, ta.value, slot.maxLen);
+        updatePar();
+      });
+
+      const actionBar = document.createElement('div');
+      actionBar.className = 'toolbar';
+      actionBar.style.justifyContent = 'space-between';
+
+      const leftBtns = document.createElement('div');
+      leftBtns.className = 'toolbar';
+
+      const btnKata = document.createElement('button');
+      btnKata.className = 'sm';
+      btnKata.textContent = 'カタカナ変換（漢字対応）';
+      btnKata.addEventListener('click', () => runKatakanaConvert(ta.value, ta, btnKata));
+
+      const btnChaosOne = document.createElement('button');
+      btnChaosOne.className = 'sm danger';
+      btnChaosOne.textContent = 'このボイスを崩す';
+      btnChaosOne.addEventListener('click', () => {
+        const lv = parseInt(chaosLevelRange.value, 10) || 3;
+        const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
+          ? core.corruptVoiceWithPreset
+          : core.corruptVoiceText;
+        ta.value = fn(slot.origText, slot.maxLen, {
+          level: lv,
+          presetId: selectedVoicePreset,
+          allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
+          allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+        });
+        ta.dispatchEvent(new Event('input'));
+      });
+
+      leftBtns.appendChild(btnKata);
+      leftBtns.appendChild(btnChaosOne);
+
+      const btnResetOne = document.createElement('button');
+      btnResetOne.className = 'sm';
+      btnResetOne.textContent = '元に戻す';
+      btnResetOne.addEventListener('click', () => {
+        state.introEdits.delete(slot.id);
+        if (typeof slot.mainEntryIdx === 'number') state.edits.delete(slot.mainEntryIdx);
+        ta.value = slot.origText;
+        updateByteMeter(meter, slot.origText, slot.maxLen);
+        updatePar();
+      });
+
+      actionBar.appendChild(leftBtns);
+      actionBar.appendChild(btnResetOne);
+
+      card.appendChild(header);
+      card.appendChild(note);
+      card.appendChild(presetBar);
+      card.appendChild(ta);
+      card.appendChild(actionBar);
+      introSlotList.appendChild(card);
+    });
+  }
+
+  if (btnIntroChaosAll) {
+    btnIntroChaosAll.addEventListener('click', () => {
+      if (!state.introSlots || state.introSlots.length === 0) return;
+      const lv = parseInt(chaosLevelRange.value, 10) || 3;
+      corruptIntroSlots(lv, resolveSeed());
+      updatePar();
+      statusText.textContent = `開始イントロボイス（${state.introSlots.length}箇所）を ${CHAOS_LEVEL_META[lv].badge} で崩壊させました！`;
+      statusText.className = 'status-text ok';
+    });
+  }
+
+  if (btnIntroResetAll) {
+    btnIntroResetAll.addEventListener('click', () => {
+      state.introSlots.forEach((slot) => {
+        state.introEdits.delete(slot.id);
+        if (typeof slot.mainEntryIdx === 'number') state.edits.delete(slot.mainEntryIdx);
+      });
+      renderIntroSlots();
+      updatePar();
+      statusText.textContent = '開始イントロボイスを元に戻しました';
+      statusText.className = 'status-text';
+    });
+  }
 
   updateVstylePreview();
   setChaosLevel(3);
