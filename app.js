@@ -492,4 +492,6 @@
     }
     updatePar();
   });
+  // ページ表示時に漢字辞書をバックグラウンドで事前読み込み
+  if (core.preloadTokenizer) { setTimeout(() => core.preloadTokenizer(), 300); }
 })();

@@ -279,25 +279,101 @@
   }
 
   let tokenizerPromise = null;
+  let tokenizerReady = false;
+  let xhrPatched = false;
   const KUROMOJI_DICT_URL = 'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/';
+  const progressListeners = new Set();
+  let dictLoadedCount = 0;
+  const DICT_TOTAL_FILES = 12;
+
+  function notifyProgress(msg) {
+    for (const fn of progressListeners) {
+      try { fn(msg); } catch {}
+    }
+  }
+
+  function ensureKuromojiXhrPatch() {
+    if (xhrPatched || typeof root.XMLHttpRequest === 'undefined') return;
+    xhrPatched = true;
+    const origOpen = root.XMLHttpRequest.prototype.open;
+    root.XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+      let fixedUrl = url;
+      if (typeof url === 'string') {
+        // kuromoji@0.1.2 の path.join が "https://" を "https:/" に潰すバグを修正
+        fixedUrl = url.replace(/^https:\/([^/])/, 'https://$1').replace(/^http:\/([^/])/, 'http://$1');
+        if (fixedUrl.indexOf('/kuromoji@0.1.2/dict/') !== -1 && fixedUrl.endsWith('.dat.gz')) {
+          this.addEventListener('load', () => {
+            if (this.status === 200) {
+              dictLoadedCount = Math.min(DICT_TOTAL_FILES, dictLoadedCount + 1);
+              notifyProgress(`漢字辞書を読み込み中 (${dictLoadedCount}/${DICT_TOTAL_FILES})...`);
+            }
+          });
+        }
+      }
+      return origOpen.call(this, method, fixedUrl, ...rest);
+    };
+  }
 
   function getTokenizer(onProgress) {
-    if (tokenizerPromise) return tokenizerPromise;
+    if (onProgress) progressListeners.add(onProgress);
+    if (tokenizerPromise) {
+      if (!tokenizerReady && onProgress) {
+        onProgress(`漢字辞書を読み込み中 (${dictLoadedCount}/${DICT_TOTAL_FILES})...`);
+      }
+      return tokenizerPromise.finally(() => {
+        if (onProgress) progressListeners.delete(onProgress);
+      });
+    }
     if (typeof root.kuromoji === 'undefined') {
+      if (onProgress) progressListeners.delete(onProgress);
       return Promise.reject(new Error('kuromoji is not loaded'));
     }
-    if (onProgress) onProgress('漢字辞書を読み込み中（初回のみ数秒かかります）...');
+
+    ensureKuromojiXhrPatch();
+    dictLoadedCount = 0;
+    notifyProgress(`漢字辞書を読み込み中 (0/${DICT_TOTAL_FILES})...`);
+
     tokenizerPromise = new Promise((resolve, reject) => {
-      root.kuromoji.builder({ dicPath: KUROMOJI_DICT_URL }).build((err, tokenizer) => {
-        if (err) {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
           tokenizerPromise = null;
-          reject(err);
-        } else {
-          resolve(tokenizer);
+          reject(new Error('辞書の読み込みがタイムアウトしました'));
         }
-      });
+      }, 25000);
+
+      try {
+        root.kuromoji.builder({ dicPath: KUROMOJI_DICT_URL }).build((err, tokenizer) => {
+          clearTimeout(timer);
+          if (settled) return;
+          settled = true;
+          if (err || !tokenizer) {
+            tokenizerPromise = null;
+            reject(err || new Error('辞書の初期化に失敗しました'));
+          } else {
+            tokenizerReady = true;
+            resolve(tokenizer);
+          }
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          tokenizerPromise = null;
+          reject(e);
+        }
+      }
     });
-    return tokenizerPromise;
+
+    return tokenizerPromise.finally(() => {
+      if (onProgress) progressListeners.delete(onProgress);
+    });
+  }
+
+  function preloadTokenizer() {
+    if (typeof root.kuromoji === 'undefined' || tokenizerPromise) return;
+    getTokenizer().catch(() => {});
   }
 
   function convertPlainWithTokenizer(str, tokenizer) {
@@ -539,6 +615,7 @@
     editorTextToBytes,
     toKatakana,
     toKatakanaAsync,
+    preloadTokenizer,
     findBmgBlocks,
     parseBmgBlock,
     generatePar,
