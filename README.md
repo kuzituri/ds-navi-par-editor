@@ -1,6 +1,6 @@
 # DSお料理ナビ PAR テキスト＆音声エディタ
 
-https://kuzituri.github.io/ds-navi-par-editor/
+https://kuzituri.github.io/ds-navi-par-editor/  
 Nintendo DS「しゃべる！DSお料理ナビ」の RAM ダンプ（`MESGbmg1`）をブラウザ上で解析し、レシピ画面のテキストやページ別の音声合成テキストを差し替える Pro Action Replay (PAR) コードを生成する Web ツールです。
 
 ## 特徴
