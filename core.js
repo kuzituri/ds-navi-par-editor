@@ -872,17 +872,16 @@
   ];
   const COLOR_TAGS = ['[赤]', '[青]', '[黒]'];
 
+  const SAFE_SCREEN_EXTRA = new Set([...'、。・！（）ー～◆※＋－×÷％っゃゅょッャュョ０１２３４５６７８９' + GLITCH_KANJI]);
+
   function isSafeDsFontChar(ch) {
     if (!ch || ch.length !== 1) return false;
+    if (SAFE_SCREEN_EXTRA.has(ch)) return true;
     const code = ch.charCodeAt(0);
-    if ((code >= 0x3041 && code <= 0x3096) || (code >= 0x30A1 && code <= 0x30FA) || code === 0x30FC) return true;
-    if ((code >= 0xFF10 && code <= 0xFF19) || (code >= 0xFF21 && code <= 0xFF3A) || (code >= 0xFF41 && code <= 0xFF5A)) return true;
-    if ('、。・！？「」『』（）ー～◆◇■□▲△▼▽★☆※→←↑↓＝＋－×÷＠＃＄％＆♪　'.includes(ch)) return true;
-    const sb = encodeSjisChar(ch);
-    if (sb.length === 2) {
-      const sjisCode = (sb[0] << 8) | sb[1];
-      if (sjisCode >= 0x889F && sjisCode <= 0x9872) return true;
-    }
+    // 通常ひらがな (あ〜ん: 0x3042..0x3093、小書きぁぃぅぇぉを除外)
+    if (code >= 0x3042 && code <= 0x3093 && !'ぁぃぅぇぉ'.includes(ch)) return true;
+    // 通常カタカナ (ア〜ン: 0x30A2..0x30F3、小書きァィゥェォを除外)
+    if (code >= 0x30A2 && code <= 0x30F3 && !'ァィゥェォ'.includes(ch)) return true;
     return false;
   }
 
@@ -933,7 +932,7 @@
     return acc;
   }
 
-  function sanitizeScreenText(text, maxLen, singleLine) {
+  function sanitizeScreenText(text, maxLen, singleLine, requiredHexTags) {
     let s = trimEditorTextToMaxBytes(text || '', maxLen);
     if (singleLine) {
       s = s.replace(/\[赤\]|\[青\]|\[黒\]|\n/g, '');
@@ -970,24 +969,34 @@
     if (!plainCheck && maxLen >= 2) {
       s = '■';
     }
-    return trimEditorTextToMaxBytes(s, maxLen);
+    let finalStr = trimEditorTextToMaxBytes(s, maxLen);
+    if (Array.isArray(requiredHexTags) && requiredHexTags.length > 0) {
+      const missing = requiredHexTags.some((t) => !finalStr.includes(t));
+      if (missing) {
+        const coreSeq = requiredHexTags.map((t) => '◆' + t).join('\n');
+        finalStr = trimEditorTextToMaxBytes(coreSeq, maxLen);
+      }
+    }
+    return finalStr;
   }
 
-  function sanitizeVoiceText(text, maxLen) {
+  function sanitizeVoiceText(text, maxLen, requiredHexTags) {
     const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
-    let s = trimEditorTextToMaxBytes(text || '', cap);
+    let s = text || '';
     s = s.replace(/<\\[^>]*$/g, '');
     s = s.replace(/<\\Ring=\d+>(?!<\\RPrm=\d+>)/g, '');
     s = s.replace(/(?:<\\[^>]+>)+$/g, '');
 
     const tokens = s.match(/\[HEX:[0-9A-Fa-f]+\]|<\\Ring=\d+><\\RPrm=\d+>|<\\[^>]+>|[’'][０-９]|[']|[\s\S]/g) || [];
     const cleaned = [];
-    let lastKind = 'start';
+    let lastKind = 'start'; // 'start' | 'tag' | 'kana' | 'accent'
     let kanaCount = 0;
 
     const isAccentOrMod = (t) =>
       t === '’２' || t === '’０' || t === '’' || t === "'２" || t === "'０" || t === "'" ||
       t === '＿' || t === '／' || t === '％' || /^[０-９0-9]$/.test(t);
+    const isPunct = (t) => t === '．' || t === '。' || t === '、' || t === '？' || t === '！' || t === '.' || t === '?' || t === '!';
+    const smallMap = { 'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ','ッ':'ツ' };
 
     for (const tok of tokens) {
       if (tok.startsWith('<\\')) {
@@ -999,25 +1008,41 @@
         lastKind = 'kana';
         kanaCount++;
       } else if (isAccentOrMod(tok)) {
-        // 直前が通常の仮名文字のときだけアクセント記号を許可（／２／や文頭２を完全排除）
         if (lastKind === 'kana' && !/^[０-９0-9']$/.test(tok)) {
           const normTok = tok === '’' ? '’２' : tok.replace(/^'/, '’');
           cleaned.push(normTok);
           lastKind = 'accent';
         }
-      } else if (tok === '\n' || tok === '\r') {
+      } else if (isPunct(tok) || tok === '\n' || tok === '\r' || tok === ' ' || tok === '　') {
+        // 文中の句読点や改行は読み上げ区切り扱い（直後に小書きカナ等が来ないようにする）
+        if (lastKind === 'kana' && (tok === '？' || tok === '！')) {
+          cleaned.push(tok);
+          lastKind = 'accent';
+        }
         continue;
       } else {
-        // タグ直後や文頭に「ー」「ッ」だけ来ないようにスキップ
-        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && (tok === 'ー' || tok === 'ッ' || tok === '。' || tok === '．' || tok === '、')) {
+        // ひらがなはカタカナへ変換し、漢字や未知記号はTTSフリーズ防止のため除外
+        let ch = tok;
+        const code = ch.charCodeAt(0);
+        if (code >= 0x3041 && code <= 0x3096) {
+          ch = String.fromCharCode(code + 0x60);
+        }
+        if (ch === 'ヲ') ch = 'オ';
+        const c2 = ch.charCodeAt(0);
+        const isValidKata = (c2 >= 0x30A1 && c2 <= 0x30F4) || ch === 'ー';
+        if (!isValidKata) continue;
+
+        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && (ch === 'ー' || ch === 'ッ')) {
           continue;
         }
-        const smallMap = { 'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ' };
-        let safeTok = tok === 'ヲ' ? 'オ' : tok;
-        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && smallMap[safeTok]) {
-          safeTok = smallMap[safeTok];
+        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && smallMap[ch]) {
+          ch = smallMap[ch];
         }
-        cleaned.push(safeTok);
+        // 未収録の小書きァィゥェォは通常カナへ統一
+        if (ch === 'ァ' || ch === 'ィ' || ch === 'ゥ' || ch === 'ェ' || ch === 'ォ') {
+          ch = smallMap[ch];
+        }
+        cleaned.push(ch);
         lastKind = 'kana';
         kanaCount++;
       }
@@ -1032,9 +1057,29 @@
       }
     }
 
-    let result = cleaned.join('');
-    if (kanaCount < 2) {
-      result = 'アアア。';
+    let result = trimEditorTextToMaxBytes(cleaned.join(''), cap);
+    // 切り詰め後に末尾タグや末尾アクセントが残っていれば再除去
+    result = result.replace(/(?:<\\[^>]+>)+$/g, '').replace(/(?:’２|’０|＿|／|％)+$/g, '');
+
+    // 必須の動的 [HEX:...] タグが切り詰めで欠落していた場合、安全に [HEX:...] を保持した短文へフォールバック
+    if (Array.isArray(requiredHexTags) && requiredHexTags.length > 0) {
+      const missing = requiredHexTags.some((tag) => !result.includes(tag));
+      if (missing) {
+        // 先頭の1タグだけ残しつつ、必須HEXタグをすべて含める
+        const leadTagMatch = result.match(/^<\\[^>]+>/);
+        const leadTag = leadTagMatch ? leadTagMatch[0] : '';
+        const coreSeq = requiredHexTags.map((t) => 'ア' + t + 'ア').join('＿');
+        if (editorTextToBytes(leadTag + coreSeq).bytes.length <= cap) {
+          result = leadTag + coreSeq;
+        } else {
+          result = trimEditorTextToMaxBytes(coreSeq, cap);
+        }
+      }
+    }
+
+    const plainCheck = result.replace(/<\\[^>]+>|\[HEX:[0-9A-Fa-f]+\]|’２|’０|＿|／|％/g, '');
+    if (plainCheck.length < 2 && (!requiredHexTags || requiredHexTags.length === 0)) {
+      result = trimEditorTextToMaxBytes('アアア', cap);
     }
     return trimEditorTextToMaxBytes(result, cap);
   }
@@ -1046,6 +1091,7 @@
     const pool = opts.crossPool || [];
     const singleLine = !!opts.singleLine;
 
+    const requiredHex = (origText || '').match(/\[HEX:[0-9A-Fa-f]+\]/g) || [];
     const tokens = origText.match(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n|[\s\S]/g) || [];
     const plainChars = [];
     for (const t of tokens) {
@@ -1096,7 +1142,7 @@
         out += ch;
         byteCount += cb;
       }
-      return sanitizeScreenText(out, maxLen, singleLine);
+      return sanitizeScreenText(out, maxLen, singleLine, requiredHex);
     }
 
     const rates = { 1: 0.18, 2: 0.38, 3: 0.62, 4: 0.85 };
@@ -1202,7 +1248,7 @@
       }
     }
 
-    return sanitizeScreenText(outTokens.join(''), maxLen, singleLine);
+    return sanitizeScreenText(outTokens.join(''), maxLen, singleLine, requiredHex);
   }
 
   function pickSpeedTag(rng, level, lastSpeed) {
@@ -1224,6 +1270,7 @@
     const pool = opts.crossPool || [];
     const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
 
+    const requiredHex = (origText || '').match(/\[HEX:[0-9A-Fa-f]+\]/g) || [];
     const bodyRaw = stripLeadingVoiceTags(origText || '');
     const tokens = bodyRaw.match(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>|’[０-９]|[\s\S]/g) || [];
     const plain = tokens.filter((t) => !t.startsWith('[') && !t.startsWith('<\\'));
@@ -1278,7 +1325,7 @@
         used += pl;
         if (!VOICE_ACCENT_POOL.includes(piece)) kanaSinceTag++;
       }
-      return sanitizeVoiceText(out, cap);
+      return sanitizeVoiceText(out, cap, requiredHex);
     }
 
     const rates = { 1: 0.18, 2: 0.36, 3: 0.58, 4: 0.78 };
@@ -1394,7 +1441,7 @@
       }
     }
 
-    return sanitizeVoiceText(out.join(''), cap);
+    return sanitizeVoiceText(out.join(''), cap, requiredHex);
   }
   // --- 音声崩壊プリセット & 全体ボイス特徴一括適用 ---
   const VOICE_CHAOS_PRESETS = [
@@ -1466,6 +1513,7 @@
     const level = Math.max(1, Math.min(5, (opts && opts.level) || 3));
     const rng = (opts && opts.rng) || createRng(Date.now());
     const cap = typeof maxLen === 'number' && maxLen > 0 ? maxLen : 120;
+    const requiredHex = (origText || '').match(/\[HEX:[0-9A-Fa-f]+\]/g) || [];
     const bodyRaw = stripLeadingVoiceTags(origText || '');
     const tokens = bodyRaw.match(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>|’[０-９]|[\s\S]/g) || [];
     if (tokens.length === 0) return origText;
@@ -1490,7 +1538,7 @@
           out.push(tok);
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'robot') {
@@ -1511,7 +1559,7 @@
           out.push(tok);
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'hyper') {
@@ -1532,7 +1580,7 @@
           out.push(tok);
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'giant_horror') {
@@ -1552,7 +1600,7 @@
           out.push(tok);
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'roulette') {
@@ -1576,7 +1624,7 @@
           }
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'stutter') {
@@ -1600,7 +1648,7 @@
           out.push(tok);
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'pitch_hell') {
@@ -1631,7 +1679,7 @@
           out.push(pick(rng, accents));
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     if (presetId === 'speed_chaos') {
@@ -1655,7 +1703,7 @@
           }
         }
       }
-      return sanitizeVoiceText(out.join(''), cap);
+      return sanitizeVoiceText(out.join(''), cap, requiredHex);
     }
 
     return corruptVoiceText(origText, maxLen, opts || {});
@@ -1677,7 +1725,9 @@
       pagePairs.forEach((p) => {
         const st = entries[p.screenIdx].origText.replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n/g, '');
         if (st) screenPool.push(st);
-        const vt = entries[p.voiceIdx].origText.replace(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>/g, '');
+        const vt = entries[p.voiceIdx].origText
+          .replace(/\[HEX:[0-9A-Fa-f]+\]|<\\[^>]+>/g, '')
+          .replace(/[^\u30A2-\u30F3ー]/g, '');
         if (vt) voicePool.push(vt);
       });
     }
@@ -1827,7 +1877,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.4';
+  const APP_VERSION = 'v0.6.5';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
