@@ -68,6 +68,7 @@
   const forceVoiceInput = document.getElementById('forceVoiceInput');
 
   const parOutput = document.getElementById('parOutput');
+  const parSplitBar = document.getElementById('parSplitBar');
   const statusText = document.getElementById('statusText');
   const btnCopyPar = document.getElementById('btnCopyPar');
   const btnResetAll = document.getElementById('btnResetAll');
@@ -152,6 +153,7 @@
           { enabled: chkForceVoice.checked, text: forceVoiceInput.value }
         );
     parOutput.value = res.code;
+    if (typeof renderParSplitButtons === 'function') renderParSplitButtons(res.code);
     const totalEdits = state.edits.size + state.introEdits.size;
     if (res.warnings.length > 0) {
       statusText.textContent = `警告 (${res.lineCount}行): ${res.warnings[0]}`;
@@ -540,21 +542,74 @@
   chkForceVoice.addEventListener('change', updatePar);
   forceVoiceInput.addEventListener('input', updatePar);
 
-  btnCopyPar.addEventListener('click', async () => {
-    if (!parOutput.value) {
+  async function copyTextToClipboard(rawText, label) {
+    // Windows (DeSmuME) の入力欄で改行が潰れないよう CRLF (\r\n) に統一
+    const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().replace(/\n/g, '\r\n');
+    const lineCount = normalized ? normalized.split('\r\n').length : 0;
+    if (!normalized) {
       statusText.textContent = 'コピーするPARコードがありません';
+      statusText.className = 'status-text warn';
       return;
     }
     try {
-      await navigator.clipboard.writeText(parOutput.value);
-      statusText.textContent = 'クリップボードにコピーしました！';
-      statusText.className = 'status-text ok';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(normalized);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
     } catch {
-      parOutput.select();
-      document.execCommand('copy');
-      statusText.textContent = 'クリップボードにコピーしました！';
-      statusText.className = 'status-text ok';
+      const tmp = document.createElement('textarea');
+      tmp.value = normalized;
+      tmp.style.position = 'fixed';
+      tmp.style.left = '-9999px';
+      tmp.style.top = '0';
+      document.body.appendChild(tmp);
+      tmp.focus();
+      tmp.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(tmp);
+      if (!ok) {
+        statusText.textContent = '自動コピーに失敗しました。下のテキスト欄を Ctrl+A → Ctrl+C でコピーしてください。';
+        statusText.className = 'status-text warn';
+        return;
+      }
     }
+    statusText.textContent = `${label}をクリップボードにコピーしました！（${lineCount} 行 / CRLF）`;
+    statusText.className = 'status-text ok';
+  }
+
+  function renderParSplitButtons(codeText) {
+    if (!parSplitBar) return;
+    parSplitBar.innerHTML = '';
+    const lines = codeText ? codeText.split('\n').filter((l) => l.trim().length > 0) : [];
+    const CHUNK = 250;
+    if (lines.length <= CHUNK) {
+      parSplitBar.style.display = 'none';
+      return;
+    }
+    parSplitBar.style.display = 'flex';
+    const hint = document.createElement('span');
+    hint.className = 'status-text';
+    hint.textContent = `行数が多い(${lines.length}行)ため DeSmuME 用に分割コピー可能:`;
+    parSplitBar.appendChild(hint);
+
+    const totalParts = Math.ceil(lines.length / CHUNK);
+    for (let p = 0; p < totalParts; p++) {
+      const start = p * CHUNK;
+      const end = Math.min(lines.length, start + CHUNK);
+      const partText = lines.slice(start, end).join('\n');
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.textContent = `Part ${p + 1}/${totalParts} (${start + 1}〜${end}行)`;
+      btn.addEventListener('click', () => {
+        copyTextToClipboard(partText, `Part ${p + 1}/${totalParts}`);
+      });
+      parSplitBar.appendChild(btn);
+    }
+  }
+
+  btnCopyPar.addEventListener('click', () => {
+    copyTextToClipboard(parOutput.value, '全PARコード');
   });
 
   btnResetAll.addEventListener('click', () => {
