@@ -1916,7 +1916,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.10';
+  const APP_VERSION = 'v0.6.11';
   const BUILD_DATE = '2026-12-13';
 
   const api = {
