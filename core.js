@@ -675,9 +675,11 @@
           targets: [{ off: introSplit.off, addr: introSplit.addr, maxLen: introSplit.maxLen, origText: introSplit.origText }],
         });
       }
+      const prepDone = p.entries.find((e) => e.origText.includes('コレデ／シタゴ') && e.origText.includes('オワリデ') && !e.origText.includes('ブロ'));
       if (introTools) {
         slots.push({
           id: 'intro_tools',
+          kind: 'voice',
           label: '用意確認（「道具の用意はできましたか？」）',
           note: '道具確認時に流れるアナウンスボイスです。',
           addr: introTools.addr,
@@ -686,7 +688,89 @@
           targets: [{ off: introTools.off, addr: introTools.addr, maxLen: introTools.maxLen, origText: introTools.origText }],
         });
       }
-      if (introSplit || introTools) break;
+      if (prepDone) {
+        slots.push({
+          id: 'common_prep_done',
+          kind: 'voice',
+          label: '下ごしらえ終了（「これで下ごしらえは終わりです。」）',
+          note: '下ごしらえ工程が終わったときに流れる共通ボイスです。',
+          addr: prepDone.addr,
+          maxLen: prepDone.maxLen,
+          origText: prepDone.origText,
+          targets: [{ off: prepDone.off, addr: prepDone.addr, maxLen: prepDone.maxLen, origText: prepDone.origText }],
+        });
+      }
+      if (introSplit || introTools || prepDone) break;
+    }
+
+    // 5. 「ありがとうございました！！」 (ARM9 固定文字列領域から自動検出)
+    const thanksPat = encodeSjisString('アリ’ガトーゴザイマシ％タ');
+    for (let i = 0; i <= buf.length - thanksPat.length; i++) {
+      let ok = true;
+      for (let j = 0; j < thanksPat.length; j++) {
+        if (buf[i + j] !== thanksPat[j]) { ok = false; break; }
+      }
+      if (ok) {
+        let end = i + thanksPat.length;
+        while (end < buf.length && buf[end] !== 0x00 && (end - i) < 80) end++;
+        let nextNonZero = end;
+        while (nextNonZero < buf.length && buf[nextNonZero] === 0x00 && (nextNonZero - i) < 80) nextNonZero++;
+        const maxLen = Math.max(end - i, nextNonZero - i - 1);
+        const origText = bytesToEditorText(buf, i, end + 1);
+        const addr = (0x02000000 + i) >>> 0;
+        slots.push({
+          id: 'common_thanks',
+          kind: 'voice',
+          label: '料理完了あいさつ（「ありがとうございました！！」 ）',
+          note: '料理完成・終了時に流れる「ありがとうございました」の音声です。',
+          addr,
+          maxLen,
+          origText,
+          targets: [{ off: i, addr, maxLen, origText }],
+        });
+        break;
+      }
+    }
+
+    // 6 & 7. 「中火」の解説（画面テキスト & ボイス）
+    let chubiScreen = null;
+    let chubiVoice = null;
+    for (const blk of blocks) {
+      if (blk.infEntries < 300) continue;
+      const p = parseBmgBlock(buf, blk.bmgOff);
+      if (!chubiScreen) {
+        const hitS = p.entries.find((e) => e.origText.includes('炎がなべ底に') && e.origText.includes('火力'));
+        if (hitS) chubiScreen = hitS;
+      }
+      if (!chubiVoice) {
+        const hitV = p.entries.find((e) => e.origText.includes('チュービト’２ワ'));
+        if (hitV) chubiVoice = hitV;
+      }
+      if (chubiScreen && chubiVoice) break;
+    }
+    if (chubiScreen) {
+      slots.push({
+        id: 'glossary_chubi_screen',
+        kind: 'screen',
+        label: '「中火」の解説（画面テキスト）',
+        note: '用語解説「中火」を開いたときに画面へ表示される説明文です（Enterで改行 / [赤][青][黒]可）。',
+        addr: chubiScreen.addr,
+        maxLen: chubiScreen.maxLen,
+        origText: chubiScreen.origText,
+        targets: [{ off: chubiScreen.off, addr: chubiScreen.addr, maxLen: chubiScreen.maxLen, origText: chubiScreen.origText }],
+      });
+    }
+    if (chubiVoice) {
+      slots.push({
+        id: 'glossary_chubi_voice',
+        kind: 'voice',
+        label: '「中火」の解説（ボイス）',
+        note: '用語解説「中火」を開いたときに読み上げられる音声テキストです。',
+        addr: chubiVoice.addr,
+        maxLen: chubiVoice.maxLen,
+        origText: chubiVoice.origText,
+        targets: [{ off: chubiVoice.off, addr: chubiVoice.addr, maxLen: chubiVoice.maxLen, origText: chubiVoice.origText }],
+      });
     }
 
     return slots;
@@ -1676,7 +1760,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.2';
+  const APP_VERSION = 'v0.6.3';
   const BUILD_DATE = '2026-12-13';
 
   const api = {

@@ -976,16 +976,19 @@
     btnVstyleIntro.addEventListener('click', () => {
       if (!state.introSlots || state.introSlots.length === 0) return;
       const opts = getVstyleOptions();
+      let applied = 0;
       state.introSlots.forEach((slot) => {
+        if (slot.kind === 'screen') return;
         const base = (!opts.useOriginal && state.introEdits.has(slot.id))
           ? state.introEdits.get(slot.id)
           : slot.origText;
         const nextVal = core.applyVoiceStyleToText(base, slot.maxLen, opts);
         setIntroEdit(slot.id, nextVal);
+        applied++;
       });
       renderIntroSlots();
       updatePar();
-      statusText.textContent = `開始イントロボイス（${state.introSlots.length}箇所）に音声特徴を適用しました！`;
+      statusText.textContent = `イントロ・共通・解説ボイス（${applied}箇所）に音声特徴を適用しました！`;
       statusText.className = 'status-text ok';
     });
   }
@@ -1013,17 +1016,29 @@
     }
   }
 
-  function corruptIntroSlots(level, seed) {
+  function corruptSingleExtraSlot(slot, level) {
+    if (slot.kind === 'screen') {
+      return core.corruptScreenText(slot.origText, slot.maxLen, {
+        level,
+        allowColor: chkChaosColor ? chkChaosColor.checked : true,
+        allowSjisGlitch: chkChaosSjis ? chkChaosSjis.checked : true,
+        singleLine: false,
+      });
+    }
     const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
       ? core.corruptVoiceWithPreset
       : core.corruptVoiceText;
-    state.introSlots.forEach((slot, idx) => {
-      const corrupted = fn(slot.origText, slot.maxLen, {
-        level,
-        presetId: selectedVoicePreset,
-        allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
-        allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
-      });
+    return fn(slot.origText, slot.maxLen, {
+      level,
+      presetId: selectedVoicePreset,
+      allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
+      allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
+    });
+  }
+
+  function corruptIntroSlots(level, seed) {
+    state.introSlots.forEach((slot) => {
+      const corrupted = corruptSingleExtraSlot(slot, level);
       setIntroEdit(slot.id, corrupted);
     });
     renderIntroSlots();
@@ -1060,18 +1075,29 @@
       const presetBar = document.createElement('div');
       presetBar.className = 'toolbar';
 
+      const isScreen = slot.kind === 'screen';
       const ta = document.createElement('textarea');
-      ta.rows = 2;
+      ta.rows = isScreen ? 3 : 2;
       ta.value = curVal;
 
-      VOICE_PRESETS.forEach(([label, tag]) => {
-        const b = document.createElement('button');
-        b.className = 'sm';
-        b.textContent = label;
-        b.title = tag;
-        b.addEventListener('click', () => insertAtCursor(ta, tag));
-        presetBar.appendChild(b);
-      });
+      if (isScreen) {
+        [['[赤]', 'tag-red'], ['[青]', 'tag-blue'], ['[黒]', 'tag-black']].forEach(([tag, cls]) => {
+          const b = document.createElement('button');
+          b.className = 'sm ' + cls;
+          b.textContent = tag;
+          b.addEventListener('click', () => insertAtCursor(ta, tag));
+          presetBar.appendChild(b);
+        });
+      } else {
+        VOICE_PRESETS.forEach(([label, tag]) => {
+          const b = document.createElement('button');
+          b.className = 'sm';
+          b.textContent = label;
+          b.title = tag;
+          b.addEventListener('click', () => insertAtCursor(ta, tag));
+          presetBar.appendChild(b);
+        });
+      }
 
       ta.addEventListener('input', () => {
         setIntroEdit(slot.id, ta.value);
@@ -1086,29 +1112,23 @@
       const leftBtns = document.createElement('div');
       leftBtns.className = 'toolbar';
 
-      const btnKata = document.createElement('button');
-      btnKata.className = 'sm';
-      btnKata.textContent = 'カタカナ変換（漢字対応）';
-      btnKata.addEventListener('click', () => runKatakanaConvert(ta.value, ta, btnKata));
+      if (!isScreen) {
+        const btnKata = document.createElement('button');
+        btnKata.className = 'sm';
+        btnKata.textContent = 'カタカナ変換（漢字対応）';
+        btnKata.addEventListener('click', () => runKatakanaConvert(ta.value, ta, btnKata));
+        leftBtns.appendChild(btnKata);
+      }
 
       const btnChaosOne = document.createElement('button');
       btnChaosOne.className = 'sm danger';
-      btnChaosOne.textContent = 'このボイスを崩す';
+      btnChaosOne.textContent = isScreen ? 'この解説文を崩す' : 'このボイスを崩す';
       btnChaosOne.addEventListener('click', () => {
         const lv = parseInt(chaosLevelRange.value, 10) || 3;
-        const fn = (selectedVoicePreset && selectedVoicePreset !== 'standard' && core.corruptVoiceWithPreset)
-          ? core.corruptVoiceWithPreset
-          : core.corruptVoiceText;
-        ta.value = fn(slot.origText, slot.maxLen, {
-          level: lv,
-          presetId: selectedVoicePreset,
-          allowVoiceTags: chkChaosVoiceTags ? chkChaosVoiceTags.checked : true,
-          allowSpeedChaos: chkChaosSpeed ? chkChaosSpeed.checked : true,
-        });
+        ta.value = corruptSingleExtraSlot(slot, lv);
         ta.dispatchEvent(new Event('input'));
       });
 
-      leftBtns.appendChild(btnKata);
       leftBtns.appendChild(btnChaosOne);
 
       const btnResetOne = document.createElement('button');
