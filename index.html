@@ -61,7 +61,7 @@
             <div class="toolbar" id="pageVoicePresets"></div>
             <textarea id="pageVoiceInput" rows="3" placeholder="全角カタカナ推奨 / 音声タグ可" disabled></textarea>
             <div class="toolbar" style="justify-content: space-between;">
-              <button id="btnCopyToVoice" class="sm" disabled>画面文をカタカナにして音声へコピー</button>
+              <div class="toolbar"><button id="btnCopyToVoice" class="sm" disabled>画面文をカタカナにして音声へコピー</button><button id="btnConvertPageVoice" class="sm" disabled>入力中の音声文をカタカナ化</button></div>
               <button id="btnResetPage" class="sm" disabled>このページを元に戻す</button>
             </div>
           </div>
@@ -127,6 +127,9 @@
         </label>
         <div class="toolbar" id="forceVoicePresets"></div>
         <textarea id="forceVoiceInput" rows="4">&lt;\Hsp=2&gt;ウメボシハキザムナ。</textarea>
+        <div class="toolbar">
+          <button id="btnConvertForceVoice" class="sm">入力文をカタカナに変換（漢字対応）</button>
+        </div>
       </div>
     </section>
 
@@ -143,6 +146,7 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
   <script src="core.js"></script>
   <script src="app.js"></script>
 </body>

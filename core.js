@@ -37,7 +37,6 @@
       }
     }
 
-    // Common fullwidth tilde / wave dash fallback
     if (map.has('\uFF5E') && !map.has('\u301C')) map.set('\u301C', map.get('\uFF5E'));
     if (map.has('\u301C') && !map.has('\uFF5E')) map.set('\uFF5E', map.get('\u301C'));
     if (map.has('\u2212') && !map.has('\uFF0D')) map.set('\uFF0D', map.get('\u2212'));
@@ -163,22 +162,184 @@
     return { bytes: new Uint8Array(out), truncated };
   }
 
-  function toKatakana(str) {
-    const clean = str
-      .replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]/g, '')
-      .replace(/\r\n|\r|\n/g, ' ');
+  // --- カタカナ変換（漢字対応 kuromoji.js + フォールバック） ---
+  const HALF_TO_FULL_KANA = {
+    'ｶﾞ':'ガ','ｷﾞ':'ギ','ｸﾞ':'グ','ｹﾞ':'ゲ','ｺﾞ':'ゴ',
+    'ｻﾞ':'ザ','ｼﾞ':'ジ','ｽﾞ':'ズ','ｾﾞ':'ゼ','ｿﾞ':'ゾ',
+    'ﾀﾞ':'ダ','ﾁﾞ':'ヂ','ﾂﾞ':'ヅ','ﾃﾞ':'デ','ﾄﾞ':'ド',
+    'ﾊﾞ':'バ','ﾋﾞ':'ビ','ﾌﾞ':'ブ','ﾍﾞ':'ベ','ﾎﾞ':'ボ',
+    'ﾊﾟ':'パ','ﾋﾟ':'ピ','ﾌﾟ':'プ','ﾍﾟ':'ペ','ﾎﾟ':'ポ',
+    'ｳﾞ':'ヴ','ﾜﾞ':'ヷ','ｦﾞ':'ヺ',
+    'ｱ':'ア','ｲ':'イ','ｳ':'ウ','ｴ':'エ','ｵ':'オ',
+    'ｶ':'カ','ｷ':'キ','ｸ':'ク','ｹ':'ケ','ｺ':'コ',
+    'ｻ':'サ','ｼ':'シ','ｽ':'ス','ｾ':'セ','ｿ':'ソ',
+    'ﾀ':'タ','ﾁ':'チ','ﾂ':'ツ','ﾃ':'テ','ﾄ':'ト',
+    'ﾅ':'ナ','ﾆ':'ニ','ﾇ':'ヌ','ﾈ':'ネ','ﾉ':'ノ',
+    'ﾊ':'ハ','ﾋ':'ヒ','ﾌ':'フ','ﾍ':'ヘ','ﾎ':'ホ',
+    'ﾏ':'マ','ﾐ':'ミ','ﾑ':'ム','ﾒ':'メ','ﾓ':'モ',
+    'ﾔ':'ヤ','ﾕ':'ユ','ﾖ':'ヨ',
+    'ﾗ':'ラ','ﾘ':'リ','ﾙ':'ル','ﾚ':'レ','ﾛ':'ロ',
+    'ﾜ':'ワ','ｦ':'ヲ','ﾝ':'ン',
+    'ｧ':'ァ','ｨ':'ィ','ｩ':'ゥ','ｪ':'ェ','ｫ':'ォ',
+    'ｯ':'ッ','ｬ':'ャ','ｭ':'ュ','ｮ':'ョ',
+    '｡':'。','｢':'「','｣':'」','､':'、','･':'・','ｰ':'ー'
+  };
+
+  function halfKanaToFull(s) {
     let out = '';
-    for (const ch of clean) {
+    for (let i = 0; i < s.length; i++) {
+      const two = s.slice(i, i + 2);
+      if (HALF_TO_FULL_KANA[two]) {
+        out += HALF_TO_FULL_KANA[two];
+        i++;
+      } else if (HALF_TO_FULL_KANA[s[i]]) {
+        out += HALF_TO_FULL_KANA[s[i]];
+      } else {
+        out += s[i];
+      }
+    }
+    return out;
+  }
+
+  function hiraToKata(s) {
+    let out = '';
+    for (const ch of s) {
       const code = ch.charCodeAt(0);
       if (code >= 0x3041 && code <= 0x3096) {
         out += String.fromCharCode(code + 0x60);
-      } else if (ch === '！' || ch === '？') {
-        out += '。';
       } else {
         out += ch;
       }
     }
-    return out.trim();
+    return out;
+  }
+
+  function numberToKatakana(numStr) {
+    const n = parseInt(numStr, 10);
+    if (isNaN(n)) return numStr;
+    if (n === 0) return 'ゼロ';
+    if (n > 9999) {
+      const digits = ['ゼロ','イチ','ニ','サン','ヨン','ゴ','ロク','ナナ','ハチ','キュウ'];
+      return numStr.split('').map((d) => digits[+d] || d).join('');
+    }
+    const ones = ['', 'イチ', 'ニ', 'サン', 'ヨン', 'ゴ', 'ロク', 'ナナ', 'ハチ', 'キュウ'];
+    let res = '';
+    const th = Math.floor(n / 1000);
+    const hu = Math.floor((n % 1000) / 100);
+    const te = Math.floor((n % 100) / 10);
+    const on = n % 10;
+    if (th) res += th === 1 ? 'セン' : th === 3 ? 'サンゼン' : th === 8 ? 'ハッセン' : ones[th] + 'セン';
+    if (hu) res += hu === 1 ? 'ヒャク' : hu === 3 ? 'サンビャク' : hu === 6 ? 'ロッピャク' : hu === 8 ? 'ハッピャク' : ones[hu] + 'ヒャク';
+    if (te) res += te === 1 ? 'ジュウ' : ones[te] + 'ジュウ';
+    if (on) res += ones[on];
+    return res;
+  }
+
+  function preprocessPlainText(str) {
+    let s = str
+      .replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]/g, '')
+      .replace(/[◆●■▲▼★☆※・]/g, ' ')
+      .replace(/[「」『』（）()【】]/g, '')
+      .replace(/\r\n|\r|\n/g, '、');
+    // 全角数字を半角化
+    s = s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    // 料理でよく出る単位を展開
+    s = s
+      .replace(/㎝|cm/gi, 'センチ')
+      .replace(/㎜|mm/gi, 'ミリ')
+      .replace(/㎖|ml/gi, 'ミリリットル')
+      .replace(/℃/g, 'ド')
+      .replace(/[%％]/g, 'パーセント');
+    return halfKanaToFull(s);
+  }
+
+  function postprocessVoiceText(str) {
+    return str
+      .replace(/[！!]/g, '。')
+      .replace(/[？?]/g, '。')
+      .replace(/[ 　\t]+/g, '、')
+      .replace(/、{2,}/g, '、')
+      .replace(/。+/g, '。')
+      .replace(/、。/g, '。')
+      .replace(/。、/g, '。')
+      .replace(/^、+|、+$/g, '');
+  }
+
+  function convertPlainBasic(str) {
+    let s = preprocessPlainText(str);
+    s = s.replace(/\d+/g, (m) => numberToKatakana(m));
+    s = hiraToKata(s);
+    return postprocessVoiceText(s);
+  }
+
+  function toKatakana(str) {
+    // 音声タグ (<\...>) を保護しつつ同期変換
+    const parts = str.split(/(<\\[^>]+>)/g);
+    return parts.map((p) => (p.startsWith('<\\') ? p : convertPlainBasic(p))).join('');
+  }
+
+  let tokenizerPromise = null;
+  const KUROMOJI_DICT_URL = 'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/';
+
+  function getTokenizer(onProgress) {
+    if (tokenizerPromise) return tokenizerPromise;
+    if (typeof root.kuromoji === 'undefined') {
+      return Promise.reject(new Error('kuromoji is not loaded'));
+    }
+    if (onProgress) onProgress('漢字辞書を読み込み中（初回のみ数秒かかります）...');
+    tokenizerPromise = new Promise((resolve, reject) => {
+      root.kuromoji.builder({ dicPath: KUROMOJI_DICT_URL }).build((err, tokenizer) => {
+        if (err) {
+          tokenizerPromise = null;
+          reject(err);
+        } else {
+          resolve(tokenizer);
+        }
+      });
+    });
+    return tokenizerPromise;
+  }
+
+  function convertPlainWithTokenizer(str, tokenizer) {
+    const pre = preprocessPlainText(str);
+    const tokens = tokenizer.tokenize(pre);
+    let out = '';
+    for (const tok of tokens) {
+      const surf = tok.surface_form || '';
+      // 助詞の発音を音声合成向けに自然化（は→ワ、へ→エ、を→オ）
+      if (tok.pos === '助詞') {
+        if (surf === 'は') { out += 'ワ'; continue; }
+        if (surf === 'へ') { out += 'エ'; continue; }
+        if (surf === 'を') { out += 'オ'; continue; }
+      }
+      if (/^\d+$/.test(surf)) {
+        out += numberToKatakana(surf);
+        continue;
+      }
+      if (tok.reading && tok.reading !== '*') {
+        out += hiraToKata(tok.reading);
+      } else {
+        out += hiraToKata(surf.replace(/\d+/g, (m) => numberToKatakana(m)));
+      }
+    }
+    return postprocessVoiceText(out);
+  }
+
+  async function toKatakanaAsync(str, onProgress) {
+    const parts = str.split(/(<\\[^>]+>)/g);
+    try {
+      const tokenizer = await getTokenizer(onProgress);
+      return {
+        text: parts.map((p) => (p.startsWith('<\\') ? p : convertPlainWithTokenizer(p, tokenizer))).join(''),
+        usedDict: true,
+      };
+    } catch (err) {
+      return {
+        text: parts.map((p) => (p.startsWith('<\\') ? p : convertPlainBasic(p))).join(''),
+        usedDict: false,
+        error: err && err.message ? err.message : String(err),
+      };
+    }
   }
 
   function readU32BE(buf, off) {
@@ -193,7 +354,6 @@
 
   function findBmgBlocks(buf) {
     const blocks = [];
-    // Search all "MESGbmg1" headers on 4-byte boundary
     for (let i = 0; i <= buf.length - 0x40; i += 4) {
       if (
         buf[i] === 0x4D && buf[i + 1] === 0x45 && buf[i + 2] === 0x53 && buf[i + 3] === 0x47 &&
@@ -221,7 +381,6 @@
         }
       }
     }
-    // Prefer 0x2F8790 if present, otherwise largest entry count
     blocks.sort((a, b) => {
       if (a.bmgOff === 0x2F8790) return -1;
       if (b.bmgOff === 0x2F8790) return 1;
@@ -263,11 +422,9 @@
       });
     }
 
-    // Detect page pairs (screen body + individual voice)
     let pagePairs = [];
     let headIndices = [];
 
-    // Heuristic: find voice block starting from the tail (entries containing voice markers like ’ or ＿ or ／ or クダサ)
     let voiceStart = -1;
     if (entries.length === 76) {
       voiceStart = 56;
@@ -381,6 +538,7 @@
     bytesToEditorText,
     editorTextToBytes,
     toKatakana,
+    toKatakanaAsync,
     findBmgBlocks,
     parseBmgBlock,
     generatePar,

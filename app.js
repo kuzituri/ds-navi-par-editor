@@ -41,6 +41,8 @@
   const pageVoiceBytes = document.getElementById('pageVoiceBytes');
   const pageVoiceInput = document.getElementById('pageVoiceInput');
   const btnCopyToVoice = document.getElementById('btnCopyToVoice');
+  const btnConvertPageVoice = document.getElementById('btnConvertPageVoice');
+  const btnConvertForceVoice = document.getElementById('btnConvertForceVoice');
   const btnResetPage = document.getElementById('btnResetPage');
 
   const headList = document.getElementById('headList');
@@ -216,6 +218,7 @@
     pageScreenInput.disabled = false;
     pageVoiceInput.disabled = false;
     btnCopyToVoice.disabled = false;
+    btnConvertPageVoice.disabled = false;
     btnResetPage.disabled = false;
 
     pageScreenInput.value = sTxt;
@@ -269,6 +272,7 @@
       pageScreenInput.disabled = true;
       pageVoiceInput.disabled = true;
       btnCopyToVoice.disabled = true;
+      btnConvertPageVoice.disabled = true;
       btnResetPage.disabled = true;
       pageScreenInput.value = '';
       pageVoiceInput.value = '';
@@ -382,10 +386,38 @@
     updatePar();
   });
 
+  async function runKatakanaConvert(sourceText, targetEl, triggerBtn) {
+    if (targetEl.disabled) return;
+    const origLabel = triggerBtn.textContent;
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = '変換中...';
+    const res = await core.toKatakanaAsync(sourceText, (msg) => {
+      statusText.textContent = msg;
+      statusText.className = 'status-text';
+    });
+    targetEl.value = res.text;
+    targetEl.dispatchEvent(new Event('input'));
+    triggerBtn.textContent = origLabel;
+    triggerBtn.disabled = false;
+    if (res.usedDict) {
+      statusText.textContent = '漢字を含めてカタカナへ変換しました！';
+      statusText.className = 'status-text ok';
+    } else {
+      statusText.textContent = 'ひらがな・記号をカタカナ変換しました（漢字辞書は未読込）';
+      statusText.className = 'status-text warn';
+    }
+  }
+
   btnCopyToVoice.addEventListener('click', () => {
-    if (pageVoiceInput.disabled) return;
-    pageVoiceInput.value = core.toKatakana(pageScreenInput.value);
-    pageVoiceInput.dispatchEvent(new Event('input'));
+    runKatakanaConvert(pageScreenInput.value, pageVoiceInput, btnCopyToVoice);
+  });
+
+  btnConvertPageVoice.addEventListener('click', () => {
+    runKatakanaConvert(pageVoiceInput.value, pageVoiceInput, btnConvertPageVoice);
+  });
+
+  btnConvertForceVoice.addEventListener('click', () => {
+    runKatakanaConvert(forceVoiceInput.value, forceVoiceInput, btnConvertForceVoice);
   });
 
   btnResetPage.addEventListener('click', () => {
