@@ -708,12 +708,13 @@
     return arr[Math.floor(rng() * arr.length)];
   }
 
-  const GLITCH_CHARS_LIGHT = 'ぁぃぅぇぉっゃゅょァィゥェォッャュョー・！？。、';
-  const GLITCH_CHARS_MID   = '■□▲△▼▽◆◇★☆※→←↑↓＝！？・ーぁっゃゅょァッャュョ♪';
-  const GLITCH_CHARS_HEAVY = '■□▲△▼▽◆◇★☆※→←↑↓＝＋－×÷！？＠＃＄％＆♪０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺァィゥェォッャュョー';
+  const GLITCH_CHARS_LIGHT = 'っゃゅょッャュョー・！。、';
+  const GLITCH_CHARS_MID   = '◆※！・ー～、。っゃゅょッャュョ０１２３４５６７８９';
+  const GLITCH_CHARS_HEAVY = '◆※！・ー～、。０１２３４５６７８９＋－×÷％アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン';
   const GLITCH_KANJI       = '梅干豚肉包丁鍋炎爆裂異常警告調理不能宇宙次元食塩胡砂糖油焼切混盛皿水火強弱中大小上下左右前後男女親子魚野菜米飯汁酒酢味噌醤油';
 
-  const VOICE_KATA_POOL   = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポァィゥェォッャュョー';
+  // TTS辞書に確実に存在する全角カタカナのみ（「ヲ」「ァ」「ィ」「ゥ」「ェ」「ォ」等の未収録・単独不可カナを除外）
+  const VOICE_KATA_POOL   = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ';
   const VOICE_ACCENT_POOL = ['’２', '’０', '＿', '／', '％'];
   // <\Spk_emale> はROM内のマクロ定義に改行抜け(#X85#I500)がありフリーズするため除外
   const VOICE_SPEAKERS = [
@@ -794,9 +795,32 @@
       s = s.replace(/\[赤\]|\[青\]|\[黒\]|\n/g, '');
     } else {
       s = s.replace(/(?:\[赤\]|\[青\]|\[黒\])+(?=\[赤\]|\[青\]|\[黒\])/g, '');
-      const lines = s.split('\n');
-      if (lines.length > 4) s = lines.slice(0, 4).join('\n');
-      s = s.replace(/(?:\[赤\]|\[青\]|\[黒\]|\n)+$/g, '');
+      // 1行あたり最大8文字に収まるよう自動折り返し（DSレシピ枠の横幅オーバーによる描画異常を防止）
+      const rawTokens = s.match(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n|[\s\S]/g) || [];
+      let wrapped = '';
+      let col = 0;
+      let lineNum = 1;
+      for (const t of rawTokens) {
+        if (t === '\n') {
+          if (lineNum >= 4) break;
+          wrapped += '\n';
+          col = 0;
+          lineNum++;
+        } else if (t.startsWith('[')) {
+          wrapped += t;
+          if (t.startsWith('[HEX:')) col += 2;
+        } else {
+          if (col >= 8) {
+            if (lineNum >= 4) break;
+            wrapped += '\n';
+            col = 0;
+            lineNum++;
+          }
+          wrapped += t;
+          col++;
+        }
+      }
+      s = wrapped.replace(/(?:\[赤\]|\[青\]|\[黒\]|\n)+$/g, '');
     }
     const plainCheck = s.replace(/\[赤\]|\[青\]|\[黒\]|\[HEX:[0-9A-Fa-f]+\]|\n/g, '');
     if (!plainCheck && maxLen >= 2) {
@@ -845,7 +869,10 @@
           continue;
         }
         const smallMap = { 'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ' };
-        const safeTok = ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && smallMap[tok]) ? smallMap[tok] : tok;
+        let safeTok = tok === 'ヲ' ? 'オ' : tok;
+        if ((lastKind === 'start' || lastKind === 'tag' || lastKind === 'accent') && smallMap[safeTok]) {
+          safeTok = smallMap[safeTok];
+        }
         cleaned.push(safeTok);
         lastKind = 'kana';
         kanaCount++;
@@ -963,7 +990,7 @@
     for (let i = 0; i < workingTokens.length; i++) {
       const tok = workingTokens[i];
       if (tok.startsWith('[HEX:')) {
-        if (level <= 2 || rng() < 0.4) outTokens.push(tok);
+        outTokens.push(tok);
         continue;
       }
       if (tok === '[赤]' || tok === '[青]' || tok === '[黒]') {
@@ -1175,7 +1202,8 @@
     for (let i = 0; i < body.length; i++) {
       const tok = body[i];
       if (tok.startsWith('[HEX:')) {
-        if (level <= 2) { out.push(tok); kanaSinceTag++; }
+        out.push(tok);
+        kanaSinceTag++;
         continue;
       }
       if (tok.startsWith('<\\')) continue;
@@ -1307,13 +1335,13 @@
       if (level >= 4 && cap >= 56) out.push(pick(rng, ['<\\Hsp=3>', '<\\Hsp=0>']));
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('[')) { out.push(tok); continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
           if (r < 0.45) out.push(VOICE_KATA_POOL[Math.floor(rng() * VOICE_KATA_POOL.length)]);
           else if (r < 0.75) out.push(tok, pick(rng, ['’２', '’０', 'ー', 'ッ']));
-          else out.push(pick(rng, ['ピ', 'ポ', 'パ', 'ゥ', 'ヴ', 'ゾ', 'ギ']), 'ー');
+          else out.push(pick(rng, ['ピ', 'ポ', 'パ', 'ウ', 'ヴ', 'ゾ', 'ギ']), 'ー');
         } else {
           out.push(tok);
         }
@@ -1328,7 +1356,7 @@
       if (level >= 3 && cap >= 64) out.push('<\\Hsp=1>');
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('[')) { out.push(tok); continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
@@ -1348,7 +1376,7 @@
       if (level >= 4 && cap >= 64) out.push(pick(rng, ['<\\Spk_chfemale>', '<\\Spk_meimu>', '<\\Spk_sisters>']));
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('[')) { out.push(tok); continue; }
         if (tok.startsWith('<\\')) continue;
         if ((tok === '＿' || tok === '／') && level >= 3) continue;
         if (rng() < rate) {
@@ -1369,7 +1397,7 @@
       // 巨人は <\Spk_giant><\Hsp=0> のみで安定動作させる
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('[')) { out.push(tok); continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate) {
           const r = rng();
@@ -1412,7 +1440,7 @@
       let fxBudget = (level >= 3 && cap >= 72) ? 1 : 0;
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.startsWith('[')) { if (level <= 2) out.push(tok); continue; }
+        if (tok.startsWith('[')) { out.push(tok); continue; }
         if (tok.startsWith('<\\')) continue;
         if (rng() < rate * 0.65) {
           const chunk = tokens.slice(i, Math.min(tokens.length, i + 2))
@@ -1648,7 +1676,7 @@
     };
   }
 
-  const APP_VERSION = 'v0.6.1';
+  const APP_VERSION = 'v0.6.2';
   const BUILD_DATE = '2026-12-13';
 
   const api = {

@@ -596,7 +596,7 @@
       parLimitInfo.textContent = `${lines.length} 行 / ${charLen.toLocaleString()} 文字 (${over ? '16,384文字超過・要分割' : '16,384文字以内'})`;
       parLimitInfo.className = over ? 'status-text warn' : 'status-text';
     }
-    const CHUNK = parChunkSize ? (parseInt(parChunkSize.value, 10) || 250) : 250;
+    const CHUNK = parChunkSize ? (parseInt(parChunkSize.value, 10) || 500) : 500;
     if (lines.length <= CHUNK && charLen <= LIMIT) {
       parSplitBar.style.display = 'none';
       return;
