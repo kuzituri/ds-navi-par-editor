@@ -33,6 +33,9 @@
   const bmgSelect = document.getElementById('bmgSelect');
 
   const pageList = document.getElementById('pageList');
+  const pageSubHeadAddr = document.getElementById('pageSubHeadAddr');
+  const pageSubHeadBytes = document.getElementById('pageSubHeadBytes');
+  const pageSubHeadInput = document.getElementById('pageSubHeadInput');
   const pageScreenAddr = document.getElementById('pageScreenAddr');
   const pageScreenBytes = document.getElementById('pageScreenBytes');
   const pageScreenInput = document.getElementById('pageScreenInput');
@@ -162,11 +165,16 @@
       pageList.innerHTML = '<div class="empty-hint">このブロックはページ構造（本文＋音声）として自動認識されませんでした。「全エントリ一覧」タブで編集できます。</div>';
     } else {
       pagePairs.forEach((pair, pIdx) => {
-        const edited = state.edits.has(pair.screenIdx) || state.edits.has(pair.voiceIdx);
+        const hasSub = pair.subHeadIdx >= 0 && entries[pair.subHeadIdx] && entries[pair.subHeadIdx].maxLen > 0;
+        const edited =
+          (hasSub && state.edits.has(pair.subHeadIdx)) ||
+          state.edits.has(pair.screenIdx) ||
+          state.edits.has(pair.voiceIdx);
+        const subLabel = hasSub ? `[${stripTagsForPreview(getCurrentText(pair.subHeadIdx))}] ` : '';
         const preview = stripTagsForPreview(getCurrentText(pair.screenIdx)) || '(空)';
         const btn = document.createElement('button');
         btn.className = 'list-item' + (state.selectedPage === pIdx ? ' selected' : '');
-        btn.innerHTML = `<span class="preview-text">${edited ? '<span class="edited-dot">★</span>' : ''}${pair.pageNum}/${pair.totalPages} : ${escapeHtml(preview)}</span>`;
+        btn.innerHTML = `<span class="preview-text">${edited ? '<span class="edited-dot">★</span>' : ''}${pair.pageNum}/${pair.totalPages} : ${escapeHtml(subLabel + preview)}</span>`;
         btn.addEventListener('click', () => selectPage(pIdx));
         pageList.appendChild(btn);
       });
@@ -176,10 +184,21 @@
     if (headIndices.length === 0) {
       headList.innerHTML = '<div class="empty-hint">見出しエントリがありません。「全エントリ一覧」タブをご利用ください。</div>';
     } else {
+      const subHeadPageMap = new Map();
+      pagePairs.forEach((pair) => {
+        if (pair.subHeadIdx >= 0) subHeadPageMap.set(pair.subHeadIdx, `${pair.pageNum}/${pair.totalPages}`);
+      });
       headIndices.forEach((idx) => {
         const e = entries[idx];
         const edited = state.edits.has(idx);
-        const kind = idx <= 4 ? '大見出し' : idx <= 15 ? `手順${idx - 4}` : '小見出し';
+        let kind;
+        if (subHeadPageMap.has(idx)) {
+          kind = `小見出し ${subHeadPageMap.get(idx)}`;
+        } else if (idx <= 4) {
+          kind = '大見出し';
+        } else {
+          kind = `手順${idx - 4}`;
+        }
         const txt = stripTagsForPreview(getCurrentText(idx)) || '(空)';
         const btn = document.createElement('button');
         btn.className = 'list-item' + (state.selectedHeadIdx === idx ? ' selected' : '');
@@ -206,8 +225,25 @@
     if (!state.parsed || pIdx < 0 || pIdx >= state.parsed.pagePairs.length) return;
     state.selectedPage = pIdx;
     const pair = state.parsed.pagePairs[pIdx];
+    const subEntry = pair.subHeadIdx >= 0 ? state.parsed.entries[pair.subHeadIdx] : null;
     const sEntry = state.parsed.entries[pair.screenIdx];
     const vEntry = state.parsed.entries[pair.voiceIdx];
+
+    if (subEntry && subEntry.maxLen > 0) {
+      const subTxt = getCurrentText(subEntry.idx);
+      pageSubHeadAddr.textContent = `[${fmtAddr(subEntry.addr)}]`;
+      pageSubHeadInput.disabled = false;
+      pageSubHeadInput.placeholder = '手順タイトルの下に表示される細かい手順';
+      pageSubHeadInput.value = subTxt;
+      updateByteMeter(pageSubHeadBytes, subTxt, subEntry.maxLen);
+    } else {
+      pageSubHeadAddr.textContent = subEntry ? `[${fmtAddr(subEntry.addr)} / 枠なし]` : '';
+      pageSubHeadInput.disabled = true;
+      pageSubHeadInput.value = '';
+      pageSubHeadInput.placeholder = 'このページは細かい手順（小見出し）の枠がありません（用意するものページ等）';
+      pageSubHeadBytes.textContent = '0 / 0 B';
+      pageSubHeadBytes.classList.remove('over');
+    }
 
     const sTxt = getCurrentText(sEntry.idx);
     const vTxt = getCurrentText(vEntry.idx);
@@ -269,6 +305,10 @@
     if (state.parsed.pagePairs.length > 0) {
       selectPage(0);
     } else {
+      pageSubHeadInput.disabled = true;
+      pageSubHeadInput.value = '';
+      pageSubHeadAddr.textContent = '';
+      pageSubHeadBytes.textContent = '0 / 0 B';
       pageScreenInput.disabled = true;
       pageVoiceInput.disabled = true;
       btnCopyToVoice.disabled = true;
@@ -342,6 +382,11 @@
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(btn.dataset.tab).classList.add('active');
+      if (state.parsed) {
+        if (btn.dataset.tab === 'tab-pages' && state.selectedPage >= 0) selectPage(state.selectedPage);
+        if (btn.dataset.tab === 'tab-heads' && state.selectedHeadIdx >= 0) selectHead(state.selectedHeadIdx);
+        if (btn.dataset.tab === 'tab-all' && state.selectedAllIdx >= 0) selectAllEntry(state.selectedAllIdx);
+      }
     });
   });
 
@@ -363,6 +408,18 @@
 
   bmgSelect.addEventListener('change', () => {
     loadBlock(parseInt(bmgSelect.value, 10));
+  });
+
+  pageSubHeadInput.addEventListener('input', () => {
+    if (!state.parsed || state.selectedPage < 0) return;
+    const pair = state.parsed.pagePairs[state.selectedPage];
+    if (pair.subHeadIdx < 0) return;
+    const e = state.parsed.entries[pair.subHeadIdx];
+    if (!e || e.maxLen === 0) return;
+    setEdit(e.idx, pageSubHeadInput.value);
+    updateByteMeter(pageSubHeadBytes, pageSubHeadInput.value, e.maxLen);
+    renderLists();
+    updatePar();
   });
 
   pageScreenInput.addEventListener('input', () => {
@@ -423,6 +480,7 @@
   btnResetPage.addEventListener('click', () => {
     if (!state.parsed || state.selectedPage < 0) return;
     const pair = state.parsed.pagePairs[state.selectedPage];
+    if (pair.subHeadIdx >= 0) state.edits.delete(pair.subHeadIdx);
     state.edits.delete(pair.screenIdx);
     state.edits.delete(pair.voiceIdx);
     selectPage(state.selectedPage);

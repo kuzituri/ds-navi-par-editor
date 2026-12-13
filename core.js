@@ -517,11 +517,14 @@
     if (voiceStart > 0) {
       const pageCount = entries.length - voiceStart;
       const screenStart = voiceStart - pageCount;
+      const subHeadStart = screenStart - pageCount;
+      const hasSubHeads = subHeadStart >= 2;
       if (screenStart >= 2) {
         for (let p = 0; p < pageCount; p++) {
           pagePairs.push({
             pageNum: p + 1,
             totalPages: pageCount,
+            subHeadIdx: hasSubHeads ? (subHeadStart + p) : -1,
             screenIdx: screenStart + p,
             voiceIdx: voiceStart + p,
           });
